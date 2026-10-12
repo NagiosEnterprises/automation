@@ -49,6 +49,24 @@ supported entry point; it leaves the server clean and exits non-zero if any
 test failed. Results land in `nagios_cs_test_report.md` next to the
 playbooks.
 
+
+## Focused host/service lifecycle test
+
+`host_service_lifecycle.yml` is a standalone, fast test of `host` and
+`service` (and so of `module_utils/config_object.py`, shared by all 12 config
+modules). It needs no inventory and creates one host and one service:
+
+```bash
+ansible-playbook host_service_lifecycle.yml \
+  -e nagios_url=https://<XI_HOST> -e nagios_api_key=<API_KEY>
+```
+
+Each module result is cross-checked against the CCM via a direct
+`ansible.builtin.uri` GET (`tasks/ccm_probe.yml`, independent of the
+collection's code) and against the engine via `objects/` after
+`apply_config`. It covers invalid-key failures, check mode, create, modify,
+delete, and idempotency of each. It runs applyconfig three times.
+
 ## Why 127.0.1.x?
 
 The whole 127.0.0.0/8 block answers ping locally on the Nagios server, so
