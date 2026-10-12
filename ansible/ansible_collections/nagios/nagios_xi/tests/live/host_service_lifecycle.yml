@@ -10,7 +10,9 @@
 # Every module result is checked against two sources the module does not
 # control:
 #   CCM    - GET config/<type> issued with ansible.builtin.uri (tasks/ccm_probe.yml)
-#   engine - objects/<type> via object_info, after an explicit apply_config
+#   engine - objects/<type> via object_info, after an explicit apply_config.
+#            Queries filter on is_active=1: the engine database keeps deleted
+#            objects as inactive rows, which would otherwise break re-runs.
 #
 # Side effects on the XI server: creates and deletes one host and one service
 # (hs_host / hs_service below) and runs applyconfig 3 times, which restarts
@@ -312,7 +314,7 @@
         - name: Engine has the host
           nagios.nagios_xi.object_info:
             resource: host
-            query: {host_name: "{{ hs_host }}"}
+            query: {host_name: "{{ hs_host }}", is_active: 1}
           register: r_eng_host
           retries: "{{ verify_retries }}"
           delay: "{{ verify_delay }}"
@@ -320,7 +322,7 @@
         - name: Engine has the service
           nagios.nagios_xi.object_info:
             resource: service
-            query: {host_name: "{{ hs_host }}"}
+            query: {host_name: "{{ hs_host }}", is_active: 1}
           register: r_eng_svc
           retries: "{{ verify_retries }}"
           delay: "{{ verify_delay }}"
@@ -453,7 +455,7 @@
         - name: Engine host has max_check_attempts=5
           nagios.nagios_xi.object_info:
             resource: host
-            query: {host_name: "{{ hs_host }}"}
+            query: {host_name: "{{ hs_host }}", is_active: 1}
           register: r_eng_host
           retries: "{{ verify_retries }}"
           delay: "{{ verify_delay }}"
@@ -571,7 +573,7 @@
         - name: Engine host count is zero
           nagios.nagios_xi.object_info:
             resource: host
-            query: {host_name: "{{ hs_host }}"}
+            query: {host_name: "{{ hs_host }}", is_active: 1}
           register: r_eng_host
           retries: "{{ verify_retries }}"
           delay: "{{ verify_delay }}"
