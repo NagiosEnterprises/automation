@@ -15,7 +15,7 @@
     device_hosts: "{{ groups['nagios_devices'] }}"
     service_hosts: "{{ groups['nagios_devices'][:10] }}"
   module_defaults:
-    group/community.nagios_cs.nagios_cs:
+    group/nagios.nagios_xi.nagios_cs:
       url: "{{ nagios_url }}"
       api_key: "{{ nagios_api_key }}"
       validate_certs: "{{ nagios_validate_certs }}"
@@ -23,29 +23,29 @@
     - name: "DEL-DEP-01: delete escalations + dependencies"
       when: escdep_supported | default(true)
       block:
-        - community.nagios_cs.servicedependency:
+        - nagios.nagios_xi.servicedependency:
             host_name: "{{ service_hosts[0] }}"
             service_description: "{{ sim_service }}"
             dependent_host_name: "{{ service_hosts[1] }}"
             dependent_service_description: "{{ sim_service }}"
             state: absent
-        - community.nagios_cs.hostdependency:
+        - nagios.nagios_xi.hostdependency:
             host_name: "{{ device_hosts[0] }}"
             dependent_host_name: "{{ device_hosts[1] }}"
             state: absent
-        - community.nagios_cs.serviceescalation:
+        - nagios.nagios_xi.serviceescalation:
             host_name: "{{ service_hosts[0] }}"
             service_description: "{{ sim_service }}"
             state: absent
-        - community.nagios_cs.hostescalation:
+        - nagios.nagios_xi.hostescalation:
             host_name: "{{ device_hosts[0] }}"
             state: absent
         # verify absence: a check-mode create must now report changed=true
-        - community.nagios_cs.hostescalation:
+        - nagios.nagios_xi.hostescalation:
             host_name: "{{ device_hosts[0] }}"
           check_mode: true
           register: v_he
-        - community.nagios_cs.hostdependency:
+        - nagios.nagios_xi.hostdependency:
             host_name: "{{ device_hosts[0] }}"
             dependent_host_name: "{{ device_hosts[1] }}"
           check_mode: true
@@ -69,10 +69,10 @@
 
     - name: "DEL-SVC-01: delete servicegroup + services"
       block:
-        - community.nagios_cs.servicegroup:
+        - nagios.nagios_xi.servicegroup:
             servicegroup_name: "{{ sim_servicegroup }}"
             state: absent
-        - community.nagios_cs.service:
+        - nagios.nagios_xi.service:
             host_name: "{{ item }}"
             service_description: "{{ sim_service }}"
             state: absent
@@ -86,10 +86,10 @@
 
     - name: "DEL-HOST-01: delete hostgroup + all 100 hosts"
       block:
-        - community.nagios_cs.hostgroup:
+        - nagios.nagios_xi.hostgroup:
             hostgroup_name: "{{ sim_hostgroup }}"
             state: absent
-        - community.nagios_cs.host:
+        - nagios.nagios_xi.host:
             host_name: "{{ item }}"
             state: absent
           loop: "{{ device_hosts }}"
@@ -102,10 +102,10 @@
 
     - name: "DEL-MISC-01: delete contactgroup, contact, timeperiod, command"
       block:
-        - community.nagios_cs.contactgroup: {contactgroup_name: "{{ sim_contactgroup }}", state: absent}
-        - community.nagios_cs.contact: {contact_name: "{{ sim_contact }}", state: absent}
-        - community.nagios_cs.timeperiod: {timeperiod_name: "{{ sim_timeperiod }}", state: absent}
-        - community.nagios_cs.command: {command_name: "{{ sim_command }}", state: absent}
+        - nagios.nagios_xi.contactgroup: {contactgroup_name: "{{ sim_contactgroup }}", state: absent}
+        - nagios.nagios_xi.contact: {contact_name: "{{ sim_contact }}", state: absent}
+        - nagios.nagios_xi.timeperiod: {timeperiod_name: "{{ sim_timeperiod }}", state: absent}
+        - nagios.nagios_xi.command: {command_name: "{{ sim_command }}", state: absent}
         - ansible.builtin.include_tasks: tasks/record.yml
           vars: {t_id: DEL-MISC-01, t_name: "config/{contactgroup,contact,timeperiod,command} DELETE",
                  t_status: PASS}
@@ -116,7 +116,7 @@
 
     - name: "SYS-APPLY-02: apply configuration after deletions"
       block:
-        - community.nagios_cs.apply_config:
+        - nagios.nagios_xi.apply_config:
         - ansible.builtin.include_tasks: tasks/record.yml
           vars: {t_id: SYS-APPLY-02, t_name: "system/applyconfig POST (post-delete)", t_status: PASS}
       rescue:
@@ -126,7 +126,7 @@
 
     - name: "VER-DEL-01: engine no longer sees any sim- host (delete-host verified)"
       block:
-        - community.nagios_cs.object_info:
+        - nagios.nagios_xi.object_info:
             resource: host
             query: {host_name: "lk:sim-", records: "200:0"}
           register: r_gone
@@ -134,30 +134,30 @@
           delay: "{{ verify_delay }}"
           until: (r_gone.data.recordcount | default(1) | int) == 0
         # CCM view: check-mode re-create must report changed=true for all types
-        - community.nagios_cs.host: {host_name: "{{ device_hosts[0] }}"}
+        - nagios.nagios_xi.host: {host_name: "{{ device_hosts[0] }}"}
           check_mode: true
           register: g1
-        - community.nagios_cs.service:
+        - nagios.nagios_xi.service:
             host_name: "{{ service_hosts[0] }}"
             service_description: "{{ sim_service }}"
           check_mode: true
           register: g2
-        - community.nagios_cs.hostgroup: {hostgroup_name: "{{ sim_hostgroup }}"}
+        - nagios.nagios_xi.hostgroup: {hostgroup_name: "{{ sim_hostgroup }}"}
           check_mode: true
           register: g3
-        - community.nagios_cs.servicegroup: {servicegroup_name: "{{ sim_servicegroup }}"}
+        - nagios.nagios_xi.servicegroup: {servicegroup_name: "{{ sim_servicegroup }}"}
           check_mode: true
           register: g4
-        - community.nagios_cs.contact: {contact_name: "{{ sim_contact }}"}
+        - nagios.nagios_xi.contact: {contact_name: "{{ sim_contact }}"}
           check_mode: true
           register: g5
-        - community.nagios_cs.contactgroup: {contactgroup_name: "{{ sim_contactgroup }}"}
+        - nagios.nagios_xi.contactgroup: {contactgroup_name: "{{ sim_contactgroup }}"}
           check_mode: true
           register: g6
-        - community.nagios_cs.timeperiod: {timeperiod_name: "{{ sim_timeperiod }}"}
+        - nagios.nagios_xi.timeperiod: {timeperiod_name: "{{ sim_timeperiod }}"}
           check_mode: true
           register: g7
-        - community.nagios_cs.command: {command_name: "{{ sim_command }}"}
+        - nagios.nagios_xi.command: {command_name: "{{ sim_command }}"}
           check_mode: true
           register: g8
         - ansible.builtin.assert:

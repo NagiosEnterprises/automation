@@ -14,7 +14,7 @@
     device_hosts: "{{ groups['nagios_devices'] }}"
     service_hosts: "{{ groups['nagios_devices'][:10] }}"
   module_defaults:
-    group/community.nagios_cs.nagios_cs:
+    group/nagios.nagios_xi.nagios_cs:
       url: "{{ nagios_url }}"
       api_key: "{{ nagios_api_key }}"
       validate_certs: "{{ nagios_validate_certs }}"
@@ -22,7 +22,7 @@
     # -------- status + config resources with strong assertions
     - name: "OBJ-01..08: resources verified against known created data"
       block:
-        - community.nagios_cs.object_info:
+        - nagios.nagios_xi.object_info:
             resource: "{{ item.resource }}"
             query: "{{ item.query }}"
           register: r_obj
@@ -49,7 +49,7 @@
 
     - name: "OBJ-02: timeperiod lookup"
       block:
-        - community.nagios_cs.object_info:
+        - nagios.nagios_xi.object_info:
             resource: timeperiod
             query: {name: "{{ sim_timeperiod }}"}
           register: r_tp
@@ -65,7 +65,7 @@
 
     - name: "OBJ-02b: command lookup (endpoint absent on some XI releases)"
       block:
-        - community.nagios_cs.object_info:
+        - nagios.nagios_xi.object_info:
             resource: command
             query: {name: "{{ sim_command }}"}
           register: r_cmd
@@ -78,7 +78,7 @@
 
     - name: "OBJ-03: group member resources"
       block:
-        - community.nagios_cs.object_info:
+        - nagios.nagios_xi.object_info:
             resource: "{{ item }}"
           register: r_members
           loop: [hostgroupmembers, servicegroupmembers, contactgroupmembers]
@@ -99,18 +99,18 @@
     # -------- comment: create one via core_command, then verify it appears
     - name: "OBJ-04: comment lifecycle (also verifies system/corecommand)"
       block:
-        - community.nagios_cs.core_command:
+        - nagios.nagios_xi.core_command:
             command: "ADD_HOST_COMMENT;{{ device_hosts[0] }};1;ansible-tests;simulated test comment"
-        - community.nagios_cs.object_info:
+        - nagios.nagios_xi.object_info:
             resource: comment
             query: {host_name: "{{ device_hosts[0] }}"}
           register: r_comment
           retries: "{{ verify_retries }}"
           delay: "{{ verify_delay }}"
           until: (r_comment.data.recordcount | default(0) | int) >= 1
-        - community.nagios_cs.core_command:
+        - nagios.nagios_xi.core_command:
             command: "DEL_ALL_HOST_COMMENTS;{{ device_hosts[0] }}"
-        - community.nagios_cs.object_info:
+        - nagios.nagios_xi.object_info:
             resource: comment
             query: {host_name: "{{ device_hosts[0] }}"}
           register: r_comment_gone
@@ -128,7 +128,7 @@
     # -------- structural checks for downtime + historical resources
     - name: "OBJ-05: downtime/logentries/history resources respond with valid structure"
       block:
-        - community.nagios_cs.object_info:
+        - nagios.nagios_xi.object_info:
             resource: "{{ item }}"
             query: {records: "10:0"}
           register: r_hist
@@ -150,7 +150,7 @@
 
     - name: "OBJ-05b: notifications + acknowledgements (endpoints absent on some XI releases)"
       block:
-        - community.nagios_cs.object_info:
+        - nagios.nagios_xi.object_info:
             resource: "{{ item }}"
             query: {records: "10:0"}
           register: r_na
@@ -172,11 +172,11 @@
     # -------- performance data exports (need RRDs, may not exist yet)
     - name: "OBJ-06: rrdexport / cpexport (conditional on perf data existing)"
       block:
-        - community.nagios_cs.object_info:
+        - nagios.nagios_xi.object_info:
             resource: rrdexport
             query: {host_name: "{{ device_hosts[0] }}"}
           register: r_rrd
-        - community.nagios_cs.object_info:
+        - nagios.nagios_xi.object_info:
             resource: cpexport
             query:
               host_name: "{{ device_hosts[0] }}"

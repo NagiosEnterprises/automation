@@ -1,6 +1,6 @@
 # Nagios XI collection - standalone test suite
 
-Verification-driven tests for the `community.nagios_cs` collection, packaged
+Verification-driven tests for the `nagios.nagios_xi` collection, packaged
 separately so the collection itself stays a clean, installable artifact.
 
 ## Contents
@@ -18,11 +18,11 @@ separately so the collection itself stays a clean, installable artifact.
 
 ## Prerequisites
 
-1. ansible-core >= 2.14 on the control node.
+1. ansible-core >= 2.16 on the control node (2.14/2.15 break HTTPS on Python 3.12+).
 2. The collection installed:
 
    ```bash
-   ansible-galaxy collection install ../../community-nagios_cs-1.1.0.tar.gz (build from repo root with: ansible-galaxy collection build)
+   ansible-galaxy collection install ../../nagios-nagios_xi-*.tar.gz (build from repo root with: ansible-galaxy collection build)
    # or, with the artifact next to this file:
    ansible-galaxy collection install -r requirements.yml
    ```

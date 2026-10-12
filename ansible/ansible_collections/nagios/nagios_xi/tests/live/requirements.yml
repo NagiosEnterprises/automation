@@ -6,11 +6,11 @@
 #
 # From a checkout of this repo (build first):
 #   ansible-galaxy collection build .. --force
-#   ansible-galaxy collection install ../community-nagios_cs-*.tar.gz --force
+#   ansible-galaxy collection install ../nagios-nagios_xi-*.tar.gz --force
 #
 # Straight from GitHub:
 #   ansible-galaxy collection install -r requirements.yml
 collections:
-  - name: git+https://github.com/ansible-collections/community.nagios_cs.git
+  - name: git+https://github.com/NagiosEnterprises/automation.git#/ansible/ansible_collections/nagios/nagios_xi
     type: git
-    version: main
+    version: master

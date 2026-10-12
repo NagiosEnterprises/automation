@@ -1,6 +1,6 @@
 # Nagios XI REST API — Ansible Collection Reference
 
-**Collection:** `community.nagios_cs` v1.1.0 · **Community** · July 2026
+**Collection:** `nagios.nagios_xi` v1.1.0 · **Community** · July 2026
 
 API function reference with copy-and-paste playbook samples for every module.
 
@@ -21,14 +21,14 @@ API function reference with copy-and-paste playbook samples for every module.
 
 ## 1. Getting started
 
-All modules in the `community.nagios_cs` collection talk to the Nagios XI REST API (`/nagiosxi/api/v1/`). The API is organized into three sections: **objects** (read-only status and history), **config** (Core Config Manager CRUD), and **system** (operational actions). Authentication uses an API key from an XI user (Admin → Users → Manage Users).
+All modules in the `nagios.nagios_xi` collection talk to the Nagios XI REST API (`/nagiosxi/api/v1/`). The API is organized into three sections: **objects** (read-only status and history), **config** (Core Config Manager CRUD), and **system** (operational actions). Authentication uses an API key from an XI user (Admin → Users → Manage Users).
 
 ### Installation
 
 ```bash
 ansible-galaxy collection install community-nagios_cs-1.1.0.tar.gz
 # or from the GitHub repository:
-ansible-galaxy collection install git+https://github.com/ansible-collections/community.nagios_cs.git
+ansible-galaxy collection install git+https://github.com/ansible-collections/nagios.nagios_xi.git
 ```
 
 ### Connection options (every module)
@@ -53,7 +53,7 @@ Set the connection once for every module using the collection's `module_defaults
     nagios_url: https://nagios.example.com
     nagios_api_key: "{{ vault_nagios_api_key }}"
   module_defaults:
-    group/community.nagios_cs.nagios_cs:
+    group/nagios.nagios_xi.nagios_cs:
       url: "{{ nagios_url }}"
       api_key: "{{ nagios_api_key }}"
       validate_certs: false
@@ -71,7 +71,7 @@ The objects section is read-only and returns status, configuration, and historic
 
 ### object_info
 
-**Module:** `community.nagios_cs.object_info` · **API endpoint:** `objects/<resource>` · **HTTP verbs:** GET
+**Module:** `nagios.nagios_xi.object_info` · **API endpoint:** `objects/<resource>` · **HTTP verbs:** GET
 
 Queries any objects resource. The `resource` option selects the endpoint; the free-form `query` dict is passed straight through as URL parameters for filtering, paging (`records: "100:0"`), ordering (`orderby: "host_name:a"`), and time ranges (`starttime`/`endtime` as epoch seconds). Filter operators include exact match (`host_name: web01`), LIKE (`host_name: "lk:web"`), and IN (`host_name: "in:web01,web02"`).
 
@@ -82,28 +82,28 @@ Queries any objects resource. The `resource` option selects the endpoint; the fr
 
 ```yaml
 - name: All hosts currently DOWN
-  community.nagios_cs.object_info:
+  nagios.nagios_xi.object_info:
     resource: hoststatus
     query:
       current_state: 1
   register: down_hosts
 
 - name: First 100 service statuses for web01
-  community.nagios_cs.object_info:
+  nagios.nagios_xi.object_info:
     resource: servicestatus
     query:
       host_name: web01
       records: "100:0"
 
 - name: State history for the last 24 hours
-  community.nagios_cs.object_info:
+  nagios.nagios_xi.object_info:
     resource: statehistory
     query:
       starttime: "{{ ('%s' | strftime | int) - 86400 }}"
       endtime: "{{ '%s' | strftime | int }}"
 
 - name: Find a downtime ID for deletion
-  community.nagios_cs.object_info:
+  nagios.nagios_xi.object_info:
     resource: downtime
     query:
       host_name: web01
@@ -152,13 +152,13 @@ Common options for all twelve modules (in addition to the identity options liste
 
 ### host
 
-**Module:** `community.nagios_cs.host` · **API endpoint:** `config/host` (DELETE/PUT: `config/host/<host_name>`) · **HTTP verbs:** GET, POST, PUT, DELETE
+**Module:** `nagios.nagios_xi.host` · **API endpoint:** `config/host` (DELETE/PUT: `config/host/<host_name>`) · **HTTP verbs:** GET, POST, PUT, DELETE
 
 Creates, updates, and deletes host definitions. Identity: `host_name` (required).
 
 ```yaml
 - name: Ensure a monitored host exists
-  community.nagios_cs.host:
+  nagios.nagios_xi.host:
     host_name: web01
     properties:
       alias: Web server 01
@@ -171,7 +171,7 @@ Creates, updates, and deletes host definitions. Identity: `host_name` (required)
       notification_period: 24x7
 
 - name: Remove a host (and apply immediately)
-  community.nagios_cs.host:
+  nagios.nagios_xi.host:
     host_name: web01
     state: absent
     applyconfig: true
@@ -179,13 +179,13 @@ Creates, updates, and deletes host definitions. Identity: `host_name` (required)
 
 ### service
 
-**Module:** `community.nagios_cs.service` · **API endpoint:** `config/service` (DELETE/PUT: `config/service/<host_name>/<service_description>`) · **HTTP verbs:** GET, POST, PUT, DELETE
+**Module:** `nagios.nagios_xi.service` · **API endpoint:** `config/service` (DELETE/PUT: `config/service/<host_name>/<service_description>`) · **HTTP verbs:** GET, POST, PUT, DELETE
 
 Creates, updates, and deletes service definitions. Identity: `host_name` + `service_description` (both required).
 
 ```yaml
 - name: Ensure an HTTP service exists on web01
-  community.nagios_cs.service:
+  nagios.nagios_xi.service:
     host_name: web01
     service_description: HTTP
     properties:
@@ -201,13 +201,13 @@ Creates, updates, and deletes service definitions. Identity: `host_name` + `serv
 
 ### hostgroup
 
-**Module:** `community.nagios_cs.hostgroup` · **API endpoint:** `config/hostgroup` · **HTTP verbs:** GET, POST, PUT, DELETE
+**Module:** `nagios.nagios_xi.hostgroup` · **API endpoint:** `config/hostgroup` · **HTTP verbs:** GET, POST, PUT, DELETE
 
 Creates, updates, and deletes host groups. Identity: `hostgroup_name` (required).
 
 ```yaml
 - name: Ensure a host group exists
-  community.nagios_cs.hostgroup:
+  nagios.nagios_xi.hostgroup:
     hostgroup_name: web-servers
     properties:
       alias: Web Servers
@@ -216,13 +216,13 @@ Creates, updates, and deletes host groups. Identity: `hostgroup_name` (required)
 
 ### servicegroup
 
-**Module:** `community.nagios_cs.servicegroup` · **API endpoint:** `config/servicegroup` · **HTTP verbs:** GET, POST, PUT, DELETE
+**Module:** `nagios.nagios_xi.servicegroup` · **API endpoint:** `config/servicegroup` · **HTTP verbs:** GET, POST, PUT, DELETE
 
 Creates, updates, and deletes service groups. Identity: `servicegroup_name` (required).
 
 ```yaml
 - name: Ensure a service group exists
-  community.nagios_cs.servicegroup:
+  nagios.nagios_xi.servicegroup:
     servicegroup_name: http-checks
     properties:
       alias: HTTP Checks
@@ -233,13 +233,13 @@ Creates, updates, and deletes service groups. Identity: `servicegroup_name` (req
 
 ### contact
 
-**Module:** `community.nagios_cs.contact` · **API endpoint:** `config/contact` · **HTTP verbs:** GET, POST, PUT, DELETE
+**Module:** `nagios.nagios_xi.contact` · **API endpoint:** `config/contact` · **HTTP verbs:** GET, POST, PUT, DELETE
 
 Creates, updates, and deletes contacts. Identity: `contact_name` (required).
 
 ```yaml
 - name: Ensure a contact exists
-  community.nagios_cs.contact:
+  nagios.nagios_xi.contact:
     contact_name: jane-ops
     properties:
       alias: Jane Ops
@@ -258,13 +258,13 @@ Creates, updates, and deletes contacts. Identity: `contact_name` (required).
 
 ### contactgroup
 
-**Module:** `community.nagios_cs.contactgroup` · **API endpoint:** `config/contactgroup` · **HTTP verbs:** GET, POST, PUT, DELETE
+**Module:** `nagios.nagios_xi.contactgroup` · **API endpoint:** `config/contactgroup` · **HTTP verbs:** GET, POST, PUT, DELETE
 
 Creates, updates, and deletes contact groups. Identity: `contactgroup_name` (required).
 
 ```yaml
 - name: Ensure a contact group exists
-  community.nagios_cs.contactgroup:
+  nagios.nagios_xi.contactgroup:
     contactgroup_name: on-call
     properties:
       alias: On-call rotation
@@ -273,13 +273,13 @@ Creates, updates, and deletes contact groups. Identity: `contactgroup_name` (req
 
 ### timeperiod
 
-**Module:** `community.nagios_cs.timeperiod` · **API endpoint:** `config/timeperiod` · **HTTP verbs:** GET, POST, PUT, DELETE
+**Module:** `nagios.nagios_xi.timeperiod` · **API endpoint:** `config/timeperiod` · **HTTP verbs:** GET, POST, PUT, DELETE
 
 Creates, updates, and deletes time periods. Identity: `timeperiod_name` (required).
 
 ```yaml
 - name: Ensure a business-hours time period exists
-  community.nagios_cs.timeperiod:
+  nagios.nagios_xi.timeperiod:
     timeperiod_name: business-hours
     properties:
       alias: Business Hours
@@ -294,13 +294,13 @@ Creates, updates, and deletes time periods. Identity: `timeperiod_name` (require
 
 ### command
 
-**Module:** `community.nagios_cs.command` · **API endpoint:** `config/command` · **HTTP verbs:** GET, POST, PUT, DELETE
+**Module:** `nagios.nagios_xi.command` · **API endpoint:** `config/command` · **HTTP verbs:** GET, POST, PUT, DELETE
 
 Creates, updates, and deletes command definitions. Identity: `command_name` (required).
 
 ```yaml
 - name: Ensure a check command exists
-  community.nagios_cs.command:
+  nagios.nagios_xi.command:
     command_name: check_custom_ping
     properties:
       command_line: "$USER1$/check_ping -H $HOSTADDRESS$ -w $ARG1$ -c $ARG2$ -p 5"
@@ -308,13 +308,13 @@ Creates, updates, and deletes command definitions. Identity: `command_name` (req
 
 ### hostescalation
 
-**Module:** `community.nagios_cs.hostescalation` · **API endpoint:** `config/hostescalation` · **HTTP verbs:** GET, POST, DELETE (no PUT in the API)
+**Module:** `nagios.nagios_xi.hostescalation` · **API endpoint:** `config/hostescalation` · **HTTP verbs:** GET, POST, DELETE (no PUT in the API)
 
 Creates and deletes host escalations. Identity: `host_name` (required).
 
 ```yaml
 - name: Escalate long-running host problems
-  community.nagios_cs.hostescalation:
+  nagios.nagios_xi.hostescalation:
     host_name: web01
     properties:
       first_notification: "3"
@@ -327,13 +327,13 @@ Creates and deletes host escalations. Identity: `host_name` (required).
 
 ### serviceescalation
 
-**Module:** `community.nagios_cs.serviceescalation` · **API endpoint:** `config/serviceescalation` · **HTTP verbs:** GET, POST, DELETE (no PUT in the API)
+**Module:** `nagios.nagios_xi.serviceescalation` · **API endpoint:** `config/serviceescalation` · **HTTP verbs:** GET, POST, DELETE (no PUT in the API)
 
 Creates and deletes service escalations. Identity: `host_name` + `service_description` (required).
 
 ```yaml
 - name: Escalate long-running service problems
-  community.nagios_cs.serviceescalation:
+  nagios.nagios_xi.serviceescalation:
     host_name: web01
     service_description: HTTP
     properties:
@@ -347,13 +347,13 @@ Creates and deletes service escalations. Identity: `host_name` + `service_descri
 
 ### hostdependency
 
-**Module:** `community.nagios_cs.hostdependency` · **API endpoint:** `config/hostdependency` · **HTTP verbs:** GET, POST, DELETE (no PUT in the API)
+**Module:** `nagios.nagios_xi.hostdependency` · **API endpoint:** `config/hostdependency` · **HTTP verbs:** GET, POST, DELETE (no PUT in the API)
 
 Creates and deletes host dependencies. Identity: `host_name` (master) + `dependent_host_name` (required).
 
 ```yaml
 - name: web02 depends on web01
-  community.nagios_cs.hostdependency:
+  nagios.nagios_xi.hostdependency:
     host_name: web01
     dependent_host_name: web02
     properties:
@@ -365,13 +365,13 @@ Creates and deletes host dependencies. Identity: `host_name` (master) + `depende
 
 ### servicedependency
 
-**Module:** `community.nagios_cs.servicedependency` · **API endpoint:** `config/servicedependency` · **HTTP verbs:** GET, POST, DELETE (no PUT in the API)
+**Module:** `nagios.nagios_xi.servicedependency` · **API endpoint:** `config/servicedependency` · **HTTP verbs:** GET, POST, DELETE (no PUT in the API)
 
 Creates and deletes service dependencies. Identity: `host_name` + `service_description` (master) + `dependent_host_name` + `dependent_service_description` (required).
 
 ```yaml
 - name: HTTP on web02 depends on HTTP on web01
-  community.nagios_cs.servicedependency:
+  nagios.nagios_xi.servicedependency:
     host_name: web01
     service_description: HTTP
     dependent_host_name: web02
@@ -390,26 +390,26 @@ The system section performs operational actions: applying configuration, reading
 
 ### apply_config
 
-**Module:** `community.nagios_cs.apply_config` · **API endpoint:** `system/applyconfig` · **HTTP verbs:** POST
+**Module:** `nagios.nagios_xi.apply_config` · **API endpoint:** `system/applyconfig` · **HTTP verbs:** POST
 
 Writes pending Core Config Manager changes to the monitoring engine and restarts it. Run once after a batch of config changes rather than per-object. Always reports `changed=true` when submitted.
 
 ```yaml
 - name: Apply pending configuration changes
-  community.nagios_cs.apply_config:
+  nagios.nagios_xi.apply_config:
 ```
 
 > **Note:** every apply restarts the monitoring engine; allow the engine a short time to reload before verifying via objects queries.
 
 ### system_info
 
-**Module:** `community.nagios_cs.system_info` · **API endpoint:** `system/info` · **HTTP verbs:** GET
+**Module:** `nagios.nagios_xi.system_info` · **API endpoint:** `system/info` · **HTTP verbs:** GET
 
 Returns product and version information for the XI installation, including the version string. Useful for health checks and for including in bug reports to Nagios.
 
 ```yaml
 - name: Determine the current Nagios XI version
-  community.nagios_cs.system_info:
+  nagios.nagios_xi.system_info:
   register: xi
 
 - name: Show the version
@@ -419,7 +419,7 @@ Returns product and version information for the XI installation, including the v
 
 ### system_status
 
-**Module:** `community.nagios_cs.system_status` · **API endpoint:** `system/status` (`system/statusdetail` with `detailed: true`) · **HTTP verbs:** GET
+**Module:** `nagios.nagios_xi.system_status` · **API endpoint:** `system/status` (`system/statusdetail` with `detailed: true`) · **HTTP verbs:** GET
 
 Returns the state of the XI daemons and monitoring engine.
 
@@ -429,14 +429,14 @@ Returns the state of the XI daemons and monitoring engine.
 
 ```yaml
 - name: Check daemon status in detail
-  community.nagios_cs.system_status:
+  nagios.nagios_xi.system_status:
     detailed: true
   register: status
 ```
 
 ### user
 
-**Module:** `community.nagios_cs.user` · **API endpoint:** `system/user` (DELETE by numeric ID: `system/user/<user_id>`) · **HTTP verbs:** GET, POST, DELETE
+**Module:** `nagios.nagios_xi.user` · **API endpoint:** `system/user` (DELETE by numeric ID: `system/user/<user_id>`) · **HTTP verbs:** GET, POST, DELETE
 
 Creates and deletes XI web interface users. Existing users are detected via the user list; deletion resolves the numeric user ID automatically (required on XI 2024-era releases) with a legacy username fallback. The API offers no way to modify an existing user.
 
@@ -451,7 +451,7 @@ Creates and deletes XI web interface users. Existing users are detected via the 
 
 ```yaml
 - name: Create an XI user
-  community.nagios_cs.user:
+  nagios.nagios_xi.user:
     username: jdoe
     name: Jane Doe
     email: jdoe@example.com
@@ -460,26 +460,26 @@ Creates and deletes XI web interface users. Existing users are detected via the 
     force_pw_change: true
 
 - name: Remove an XI user
-  community.nagios_cs.user:
+  nagios.nagios_xi.user:
     username: jdoe
     state: absent
 ```
 
 ### user_info
 
-**Module:** `community.nagios_cs.user_info` · **API endpoint:** `system/user` · **HTTP verbs:** GET
+**Module:** `nagios.nagios_xi.user_info` · **API endpoint:** `system/user` · **HTTP verbs:** GET
 
 Lists XI web interface users. Used to verify user creation/deletion and to look up user attributes.
 
 ```yaml
 - name: List all XI users
-  community.nagios_cs.user_info:
+  nagios.nagios_xi.user_info:
   register: users
 ```
 
 ### auth_token
 
-**Module:** `community.nagios_cs.auth_token` · **API endpoint:** `system/authtoken` · **HTTP verbs:** POST
+**Module:** `nagios.nagios_xi.auth_token` · **API endpoint:** `system/authtoken` · **HTTP verbs:** POST
 
 Creates a short-lived authentication token for a user, typically used to build auto-login URLs into the XI interface.
 
@@ -490,7 +490,7 @@ Creates a short-lived authentication token for a user, typically used to build a
 
 ```yaml
 - name: Mint a 15-minute auto-login token
-  community.nagios_cs.auth_token:
+  nagios.nagios_xi.auth_token:
     username: dashboard
     valid_min: 15
   register: token
@@ -500,7 +500,7 @@ Creates a short-lived authentication token for a user, typically used to build a
 
 ### core_command
 
-**Module:** `community.nagios_cs.core_command` · **API endpoint:** `system/corecommand` · **HTTP verbs:** POST
+**Module:** `nagios.nagios_xi.core_command` · **API endpoint:** `system/corecommand` · **HTTP verbs:** POST
 
 Submits any raw Nagios Core external command to the engine (the same commands accepted by the engine command pipe). This covers every engine action that lacks a dedicated module: enabling/disabling notifications, forced checks, passive check results, comment management, and so on. Fire-and-forget: the API returns no per-command result, so verify by side effect (e.g. `hoststatus` `last_check`).
 
@@ -510,17 +510,17 @@ Submits any raw Nagios Core external command to the engine (the same commands ac
 
 ```yaml
 - name: Force an immediate host check
-  community.nagios_cs.core_command:
+  nagios.nagios_xi.core_command:
     command: "SCHEDULE_FORCED_HOST_CHECK;web01;{{ '%s' | strftime }}"
 
 - name: Add a host comment
-  community.nagios_cs.core_command:
+  nagios.nagios_xi.core_command:
     command: "ADD_HOST_COMMENT;web01;1;ansible;Patched by automation"
 ```
 
 ### scheduled_downtime
 
-**Module:** `community.nagios_cs.scheduled_downtime` · **API endpoint:** `system/scheduleddowntime` (DELETE: `system/scheduleddowntime/<id>`) · **HTTP verbs:** POST, DELETE
+**Module:** `nagios.nagios_xi.scheduled_downtime` · **API endpoint:** `system/scheduleddowntime` (DELETE: `system/scheduleddowntime/<id>`) · **HTTP verbs:** POST, DELETE
 
 Schedules downtime for hosts, host groups, or service groups, and cancels an entry by its internal downtime ID. Find the ID by querying [object_info](#object_info) with `resource: downtime`.
 
@@ -534,7 +534,7 @@ Schedules downtime for hosts, host groups, or service groups, and cancels an ent
 
 ```yaml
 - name: 2-hour maintenance window for the web tier
-  community.nagios_cs.scheduled_downtime:
+  nagios.nagios_xi.scheduled_downtime:
     comment: Patching window OPS-1234
     start: "{{ '%s' | strftime | int }}"
     end: "{{ ('%s' | strftime | int) + 7200 }}"
@@ -542,14 +542,14 @@ Schedules downtime for hosts, host groups, or service groups, and cancels an ent
     all_services: true
 
 - name: Cancel downtime entry 10
-  community.nagios_cs.scheduled_downtime:
+  nagios.nagios_xi.scheduled_downtime:
     state: absent
     downtime_id: 10
 ```
 
 ### mass_acknowledge
 
-**Module:** `community.nagios_cs.mass_acknowledge` · **API endpoint:** `system/massacknowledge` · **HTTP verbs:** POST
+**Module:** `nagios.nagios_xi.mass_acknowledge` · **API endpoint:** `system/massacknowledge` · **HTTP verbs:** POST
 
 Acknowledges current problems on hosts and/or services in one request. Services are written as `host_name!service_description`.
 
@@ -561,7 +561,7 @@ Acknowledges current problems on hosts and/or services in one request. Services 
 
 ```yaml
 - name: Acknowledge problems on two hosts
-  community.nagios_cs.mass_acknowledge:
+  nagios.nagios_xi.mass_acknowledge:
     comment: Known issue, ticket OPS-1234
     hosts: [web01, web02]
     services:
@@ -572,7 +572,7 @@ Acknowledges current problems on hosts and/or services in one request. Services 
 
 ### mass_immediate_check
 
-**Module:** `community.nagios_cs.mass_immediate_check` · **API endpoint:** `system/massimmediatecheck` · **HTTP verbs:** POST
+**Module:** `nagios.nagios_xi.mass_immediate_check` · **API endpoint:** `system/massimmediatecheck` · **HTTP verbs:** POST
 
 Schedules an immediate check of the given hosts and/or services. Verify by watching `last_check` advance in `objects/hoststatus`.
 
@@ -582,7 +582,7 @@ Schedules an immediate check of the given hosts and/or services. Verify by watch
 
 ```yaml
 - name: Recheck the web tier now
-  community.nagios_cs.mass_immediate_check:
+  nagios.nagios_xi.mass_immediate_check:
     hosts: [web01, web02]
     services:
       - "web01!HTTP"

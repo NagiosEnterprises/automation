@@ -56,12 +56,12 @@ options:
     type: dict
     default: {}
 extends_documentation_fragment:
-  - community.nagios_cs.nagios_cs
+  - nagios.nagios_xi.nagios_cs
 '''
 
 EXAMPLES = r'''
 - name: Create an XI user
-  community.nagios_cs.user:
+  nagios.nagios_xi.user:
     url: https://nagios.example.com
     api_key: "{{ nagios_api_key }}"
     username: jdoe
@@ -72,7 +72,7 @@ EXAMPLES = r'''
     force_pw_change: true
 
 - name: Remove an XI user
-  community.nagios_cs.user:
+  nagios.nagios_xi.user:
     url: https://nagios.example.com
     api_key: "{{ nagios_api_key }}"
     username: jdoe
@@ -88,7 +88,7 @@ api_response:
 
 from ansible.module_utils.basic import AnsibleModule
 
-from ansible_collections.community.nagios_cs.plugins.module_utils.nagios_cs import (
+from ansible_collections.nagios.nagios_xi.plugins.module_utils.nagios_cs import (
     NagiosXIClient,
     NagiosXIAPIError,
     nagios_cs_argument_spec,

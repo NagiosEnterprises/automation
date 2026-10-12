@@ -39,6 +39,6 @@ requirements:
 notes:
   - All modules in this collection talk to the Nagios XI REST API
     (C(/nagiosxi/api/v1/)). Nagios Core alone does not expose this API.
-  - Module defaults group C(group/community.nagios_cs.nagios_cs) can be used to
+  - Module defaults group C(group/nagios.nagios_xi.nagios_cs) can be used to
     set I(url), I(api_key), and I(validate_certs) once for all modules.
 '''
