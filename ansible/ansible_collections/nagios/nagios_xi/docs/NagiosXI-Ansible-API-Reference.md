@@ -150,6 +150,8 @@ Common options for all twelve modules (in addition to the identity options liste
 | `applyconfig` | `true` to apply the configuration inline (restarts the monitoring engine); default `false`. |
 | `properties` | Dict of standard Nagios directives passed through to the CCM (`alias`, `address`, `check_command`, `max_check_attempts`, `contacts`, `members`, …). Use quoted strings for numbers, e.g. `"5"`, for clean idempotency. |
 
+**How changes are detected.** Only the keys you pass in `properties` are compared; directives set outside Ansible are left alone. The comparison accounts for how the CCM stores values: trailing empty argument slots on `check_command` (`check-host-alive!!!!!!!!`) are ignored, and multi-value directives returned as lists (`contacts`, `members`, `contact_groups`, …) are compared as unordered lists whether you pass a list or a comma-separated string. `use` is compared in order, because template order affects inheritance. API errors during the lookup (for example an invalid `api_key`) fail the task; a delete that XI reports in its `failed` list also fails the task.
+
 ### host
 
 **Module:** `nagios.nagios_xi.host` · **API endpoint:** `config/host` (DELETE/PUT: `config/host/<host_name>`) · **HTTP verbs:** GET, POST, PUT, DELETE
