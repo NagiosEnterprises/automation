@@ -1,3 +1,5 @@
 setup.sh
 test_pb.yml
 test_inv.ini
+hs_run.log
+nagios_cs_test_report.md
