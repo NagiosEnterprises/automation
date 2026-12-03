@@ -2,7 +2,7 @@
 
 namespace: nagios
 name: ncpa
-version: 0.1.2
+version: 0.1.4
 readme: README.md
 authors:
   - Michael Bellerue (github.com/MikeBellerue-Nagios)
