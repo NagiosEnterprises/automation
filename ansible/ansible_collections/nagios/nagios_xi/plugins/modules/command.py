@@ -17,7 +17,7 @@ description:
     REST API (C(config/command) endpoints of the Core Config Manager).
   - Newly created or modified objects are not active in the monitoring
     engine until the configuration is applied; set I(applyconfig=true)
-    or run M(community.nagios_cs.apply_config) once after a batch of changes.
+    or run M(nagios.nagios_xi.apply_config) once after a batch of changes.
 author:
   - Chris Story (@nbkhwjm)
 version_added: "1.0.0"
@@ -50,19 +50,19 @@ options:
     type: dict
     default: {}
 extends_documentation_fragment:
-  - community.nagios_cs.nagios_cs
+  - nagios.nagios_xi.nagios_cs
 '''
 
 EXAMPLES = r'''
 - name: Ensure command exists
-  community.nagios_cs.command:
+  nagios.nagios_xi.command:
     url: https://nagios.example.com
     api_key: "{{ nagios_api_key }}"
     command_name: my-command-name
     properties:
       command_line: "$USER1$/check_ping -H $HOSTADDRESS$ -w $ARG1$ -c $ARG2$ -p 5"
 - name: Remove command
-  community.nagios_cs.command:
+  nagios.nagios_xi.command:
     url: https://nagios.example.com
     api_key: "{{ nagios_api_key }}"
     command_name: my-command-name
@@ -85,7 +85,7 @@ api_response:
   returned: on create, update, or delete
 '''
 
-from ansible_collections.community.nagios_cs.plugins.module_utils.config_object import (
+from ansible_collections.nagios.nagios_xi.plugins.module_utils.config_object import (
     run_config_module,
 )
 

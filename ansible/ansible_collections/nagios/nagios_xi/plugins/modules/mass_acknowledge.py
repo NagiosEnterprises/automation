@@ -48,12 +48,12 @@ options:
     type: bool
     default: false
 extends_documentation_fragment:
-  - community.nagios_cs.nagios_cs
+  - nagios.nagios_xi.nagios_cs
 '''
 
 EXAMPLES = r'''
 - name: Acknowledge everything broken on two hosts
-  community.nagios_cs.mass_acknowledge:
+  nagios.nagios_xi.mass_acknowledge:
     url: https://nagios.example.com
     api_key: "{{ nagios_api_key }}"
     comment: Known issue, ticket OPS-1234
@@ -73,7 +73,7 @@ api_response:
 
 from ansible.module_utils.basic import AnsibleModule
 
-from ansible_collections.community.nagios_cs.plugins.module_utils.nagios_cs import (
+from ansible_collections.nagios.nagios_xi.plugins.module_utils.nagios_cs import (
     NagiosXIClient,
     NagiosXIAPIError,
     nagios_cs_argument_spec,

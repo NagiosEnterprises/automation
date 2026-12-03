@@ -21,12 +21,12 @@ author:
   - Chris Story (@nbkhwjm)
 version_added: "1.0.0"
 extends_documentation_fragment:
-  - community.nagios_cs.nagios_cs
+  - nagios.nagios_xi.nagios_cs
 '''
 
 EXAMPLES = r'''
 - name: Apply configuration after a batch of changes
-  community.nagios_cs.apply_config:
+  nagios.nagios_xi.apply_config:
     url: https://nagios.example.com
     api_key: "{{ nagios_api_key }}"
 '''
@@ -40,7 +40,7 @@ api_response:
 
 from ansible.module_utils.basic import AnsibleModule
 
-from ansible_collections.community.nagios_cs.plugins.module_utils.nagios_cs import (
+from ansible_collections.nagios.nagios_xi.plugins.module_utils.nagios_cs import (
     NagiosXIClient,
     NagiosXIAPIError,
     nagios_cs_argument_spec,

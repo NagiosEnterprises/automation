@@ -17,7 +17,7 @@ description:
     REST API (C(config/timeperiod) endpoints of the Core Config Manager).
   - Newly created or modified objects are not active in the monitoring
     engine until the configuration is applied; set I(applyconfig=true)
-    or run M(community.nagios_cs.apply_config) once after a batch of changes.
+    or run M(nagios.nagios_xi.apply_config) once after a batch of changes.
 author:
   - Chris Story (@nbkhwjm)
 version_added: "1.0.0"
@@ -50,12 +50,12 @@ options:
     type: dict
     default: {}
 extends_documentation_fragment:
-  - community.nagios_cs.nagios_cs
+  - nagios.nagios_xi.nagios_cs
 '''
 
 EXAMPLES = r'''
 - name: Ensure timeperiod exists
-  community.nagios_cs.timeperiod:
+  nagios.nagios_xi.timeperiod:
     url: https://nagios.example.com
     api_key: "{{ nagios_api_key }}"
     timeperiod_name: my-timeperiod-name
@@ -67,7 +67,7 @@ EXAMPLES = r'''
       thursday: "09:00-17:00"
       friday: "09:00-17:00"
 - name: Remove timeperiod
-  community.nagios_cs.timeperiod:
+  nagios.nagios_xi.timeperiod:
     url: https://nagios.example.com
     api_key: "{{ nagios_api_key }}"
     timeperiod_name: my-timeperiod-name
@@ -90,7 +90,7 @@ api_response:
   returned: on create, update, or delete
 '''
 
-from ansible_collections.community.nagios_cs.plugins.module_utils.config_object import (
+from ansible_collections.nagios.nagios_xi.plugins.module_utils.config_object import (
     run_config_module,
 )
 

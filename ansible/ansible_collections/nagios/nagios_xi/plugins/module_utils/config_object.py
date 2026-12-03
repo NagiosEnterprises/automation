@@ -10,7 +10,7 @@ __metaclass__ = type
 from ansible.module_utils.basic import AnsibleModule
 from ansible.module_utils.common.text.converters import to_text
 
-from ansible_collections.community.nagios_cs.plugins.module_utils.nagios_cs import (
+from ansible_collections.nagios.nagios_xi.plugins.module_utils.nagios_cs import (
     NagiosXIClient,
     NagiosXIAPIError,
     nagios_cs_argument_spec,
@@ -22,6 +22,15 @@ from ansible_collections.community.nagios_cs.plugins.module_utils.nagios_cs impo
 #   delete_style  -> 'path'  : DELETE config/<type>/<id1>[/<id2>]
 #                    'query' : DELETE config/<type>?field=value&...
 #   unique        -> whether id_fields are guaranteed unique in CCM
+#   lookup_optional -> GET config/<type> is not in the XI Config Reference for
+#                    these types, so a failed lookup is tolerated (with a
+#                    warning) instead of failing the task
+#
+# Updates and deletes use path style (config/<type>/<id>) unless an id
+# contains '/', which cannot travel in a path segment; then the documented
+# query-string form is used instead (old_<field>=... for PUT, <field>=... for
+# DELETE). Services are addressed by their CCM config_name, which is not
+# always the host name.
 CONFIG_OBJECT_TYPES = {
     'host': dict(endpoint='config/host',
                  id_fields=['host_name'], delete_style='path', unique=True),
@@ -48,33 +57,47 @@ CONFIG_OBJECT_TYPES = {
                     unique=True),
     'hostescalation': dict(endpoint='config/hostescalation',
                            id_fields=['host_name'], delete_style='query',
-                           unique=False),
+                           unique=False, lookup_optional=True),
     'serviceescalation': dict(endpoint='config/serviceescalation',
                               id_fields=['host_name', 'service_description'],
-                              delete_style='query', unique=False),
+                              delete_style='query', unique=False,
+                              lookup_optional=True),
     'hostdependency': dict(endpoint='config/hostdependency',
                            id_fields=['host_name', 'dependent_host_name'],
-                           delete_style='query', unique=False),
+                           delete_style='query', unique=False,
+                           lookup_optional=True),
     'servicedependency': dict(endpoint='config/servicedependency',
                               id_fields=['host_name',
                                          'service_description',
                                          'dependent_host_name',
                                          'dependent_service_description'],
-                              delete_style='query', unique=False),
+                              delete_style='query', unique=False,
+                              lookup_optional=True),
 }
 
 
+class LookupUnavailable(Exception):
+    """Raised when an optional-lookup type cannot be queried."""
+
+
 def _find_existing(client, meta, identity):
-    """Return the first CCM record matching the identity fields, or None."""
+    """Return the first CCM record matching the identity fields, or None.
+
+    API errors are re-raised: treating them as "not found" made an invalid
+    API key look like a missing object, so state=absent silently did nothing
+    and state=present tried to create a duplicate. Only the types flagged
+    lookup_optional convert a lookup failure into LookupUnavailable.
+    """
     try:
         result = client.get(meta['endpoint'], params=identity)
-    except NagiosXIAPIError:
-        # Some XI versions do not support GET filtering on every type.
-        return None
+    except NagiosXIAPIError as exc:
+        if meta.get('lookup_optional'):
+            raise LookupUnavailable(to_text(exc))
+        raise
 
     records = result
     if isinstance(result, dict):
-        # Responses are usually {"<type>": [ {...}, ... ]} or {"records": n, ...}
+        # Responses are usually [ {...} ] or {"<type>": [ {...}, ... ]}
         for value in result.values():
             if isinstance(value, list):
                 records = value
@@ -105,25 +128,152 @@ def _record_matches(record, identity):
     return True
 
 
+# Fields whose list order is meaningful (template inheritance order).
+ORDERED_LIST_FIELDS = frozenset(['use'])
+
+
+def _strip_command_padding(value):
+    """CCM pads check_command with empty argument slots
+    ("check-host-alive!!!!!!!!"). Remove trailing '!' but keep an escaped
+    backslash-bang that ends the final argument."""
+    value = to_text(value)
+    while value.endswith('!') and not value.endswith('\\!'):
+        value = value[:-1]
+    return value
+
+
+def _as_list(value):
+    if isinstance(value, (list, tuple)):
+        return [to_text(v).strip() for v in value if to_text(v).strip()]
+    return [v.strip() for v in to_text(value if value is not None else '').split(',')
+            if v.strip()]
+
+
+def _values_differ(key, current, desired):
+    if isinstance(desired, bool):
+        desired = 1 if desired else 0
+    if key == 'check_command':
+        return _strip_command_padding(current if current is not None else '') \
+            != _strip_command_padding(desired)
+    # CCM returns multi-value directives (contacts, members, use, ...) as
+    # JSON lists; compare as lists whether the task gave a list or a
+    # comma-separated string.
+    if isinstance(current, (list, tuple)) or isinstance(desired, (list, tuple)):
+        current_list = _as_list(current)
+        desired_list = _as_list(desired)
+        if key not in ORDERED_LIST_FIELDS:
+            current_list = sorted(current_list)
+            desired_list = sorted(desired_list)
+        return current_list != desired_list
+    return to_text(current if current is not None else '') != to_text(desired)
+
+
 def _needs_update(existing, properties):
     """Compare desired properties against the current CCM record."""
     for key, desired in properties.items():
-        current = existing.get(key)
-        if isinstance(desired, (list, tuple)):
-            desired_cmp = sorted(to_text(v) for v in desired)
-            if isinstance(current, (list, tuple)):
-                current_cmp = sorted(to_text(v) for v in current)
-            else:
-                current_cmp = sorted(
-                    v.strip() for v in to_text(current or '').split(',') if v.strip())
-            if desired_cmp != current_cmp:
-                return True
-        else:
-            if isinstance(desired, bool):
-                desired = 1 if desired else 0
-            if to_text(current if current is not None else '') != to_text(desired):
-                return True
+        if _values_differ(key, existing.get(key), desired):
+            return True
     return False
+
+
+def _object_ref(object_type, meta, identity, existing):
+    """Return the id values that address one object in update/delete calls."""
+    ids = [identity[f] for f in meta['id_fields']]
+    if object_type == 'service' and existing:
+        config_name = existing.get('config_name')
+        if config_name:
+            ids[0] = to_text(config_name)
+    return ids
+
+
+def _target(object_type, meta, identity, existing, method):
+    """Build (endpoint, params) for a PUT or DELETE of one object."""
+    ids = _object_ref(object_type, meta, identity, existing)
+    use_query = meta['delete_style'] == 'query' if method == 'DELETE' else False
+    if any('/' in to_text(i) for i in ids):
+        use_query = True
+    if not use_query:
+        return meta['endpoint'] + '/' + '/'.join(to_text(i) for i in ids), {}
+    if method == 'DELETE':
+        return meta['endpoint'], dict(identity)
+    # PUT with old_<field>=... (services use old_config_name)
+    params = {}
+    for field, value in zip(meta['id_fields'], ids):
+        name = 'old_config_name' if (object_type == 'service' and field == 'host_name') \
+            else 'old_' + field
+        params[name] = value
+    return meta['endpoint'], params
+
+
+def _check_delete_response(response):
+    """XI reports per-object delete failures in a 'failed' list next to a
+    'success' message, rather than as an error."""
+    if isinstance(response, dict):
+        failed = response.get('failed')
+        if failed:
+            raise NagiosXIAPIError(
+                'Nagios XI did not delete: %s (response: %s)'
+                % (', '.join(to_text(f) for f in failed), response.get('success', '')))
+
+
+def ensure_object(client, object_type, params, check_mode, warn=None):
+    """Converge one CCM object. Returns the module result dict; raises
+    NagiosXIAPIError on API failures."""
+    meta = CONFIG_OBJECT_TYPES[object_type]
+    state = params['state']
+    applyconfig = params['applyconfig']
+    identity = dict((f, params[f]) for f in meta['id_fields'])
+    properties = params.get('properties') or {}
+    result = dict(changed=False, object_type=object_type, **identity)
+
+    lookup_ok = True
+    try:
+        existing = _find_existing(client, meta, identity)
+    except LookupUnavailable as exc:
+        lookup_ok = False
+        existing = None
+        if warn:
+            warn('Could not look up existing %s objects (%s); idempotency '
+                 'cannot be guaranteed for this task.' % (object_type, exc))
+
+    extra = {'applyconfig': 1} if applyconfig else {}
+
+    if state == 'absent':
+        if existing is None and lookup_ok:
+            return result
+        result['changed'] = True
+        if check_mode:
+            return result
+        endpoint, query = _target(object_type, meta, identity, existing, 'DELETE')
+        query.update(extra)
+        response = client.delete(endpoint, params=query)
+        _check_delete_response(response)
+        result['api_response'] = response
+        return result
+
+    # state == present
+    if existing is None:
+        result['changed'] = True
+        if check_mode:
+            return result
+        payload = dict(identity)
+        payload.update(properties)
+        payload.update(extra)
+        result['api_response'] = client.post(meta['endpoint'], data=payload)
+        return result
+
+    if not properties or not _needs_update(existing, properties):
+        result['object'] = existing
+        return result
+
+    result['changed'] = True
+    if check_mode:
+        return result
+    endpoint, query = _target(object_type, meta, identity, existing, 'PUT')
+    update_payload = dict(properties)
+    update_payload.update(extra)
+    result['api_response'] = client.put(endpoint, data=update_payload, params=query)
+    return result
 
 
 def run_config_module(object_type):
@@ -141,67 +291,12 @@ def run_config_module(object_type):
 
     module = AnsibleModule(argument_spec=argument_spec,
                            supports_check_mode=True)
-
     client = NagiosXIClient(module)
-    state = module.params['state']
-    applyconfig = module.params['applyconfig']
     identity = dict((f, module.params[f]) for f in meta['id_fields'])
-    properties = module.params['properties'] or {}
-
-    result = dict(changed=False, object_type=object_type, **identity)
 
     try:
-        existing = _find_existing(client, meta, identity)
-
-        if state == 'absent':
-            if existing is None and meta['unique']:
-                module.exit_json(**result)
-            result['changed'] = True
-            if module.check_mode:
-                module.exit_json(**result)
-            params = {}
-            if applyconfig:
-                params['applyconfig'] = 1
-            if meta['delete_style'] == 'path':
-                endpoint = meta['endpoint'] + '/' + '/'.join(
-                    module.params[f] for f in meta['id_fields'])
-                response = client.delete(endpoint, params=params)
-            else:
-                params.update(identity)
-                response = client.delete(meta['endpoint'], params=params)
-            result['api_response'] = response
-            module.exit_json(**result)
-
-        # state == present
-        payload = dict(identity)
-        payload.update(properties)
-        if applyconfig:
-            payload['applyconfig'] = 1
-
-        if existing is None:
-            result['changed'] = True
-            if module.check_mode:
-                module.exit_json(**result)
-            response = client.post(meta['endpoint'], data=payload)
-            result['api_response'] = response
-            module.exit_json(**result)
-
-        # object exists -> update only if something differs
-        if not properties or not _needs_update(existing, properties):
-            result['object'] = existing
-            module.exit_json(**result)
-
-        result['changed'] = True
-        if module.check_mode:
-            module.exit_json(**result)
-        update_payload = dict(properties)
-        if applyconfig:
-            update_payload['applyconfig'] = 1
-        endpoint = meta['endpoint'] + '/' + '/'.join(
-            module.params[f] for f in meta['id_fields'])
-        response = client.put(endpoint, data=update_payload)
-        result['api_response'] = response
-        module.exit_json(**result)
-
+        result = ensure_object(client, object_type, module.params,
+                               module.check_mode, warn=module.warn)
     except NagiosXIAPIError as exc:
-        client.fail(exc, **result)
+        client.fail(exc, changed=False, object_type=object_type, **identity)
+    module.exit_json(**result)

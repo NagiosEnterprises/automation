@@ -12,6 +12,9 @@ nagios_validate_certs: false
 # (the engine restart + status export takes a little while).
 verify_retries: 12
 verify_delay: 10
+# OBJ-06 waits for XI to write the first RRD file: retries x delay seconds
+rrd_wait_retries: 20
+rrd_wait_delay: 15
 
 # Test object names (all prefixed sim- / sim_ so cleanup is safe)
 sim_command: check_sim_ping

@@ -26,12 +26,12 @@ options:
     type: bool
     default: false
 extends_documentation_fragment:
-  - community.nagios_cs.nagios_cs
+  - nagios.nagios_xi.nagios_cs
 '''
 
 EXAMPLES = r'''
 - name: Check daemon status
-  community.nagios_cs.system_status:
+  nagios.nagios_xi.system_status:
     url: https://nagios.example.com
     api_key: "{{ nagios_api_key }}"
     detailed: true
@@ -46,7 +46,7 @@ status:
 
 from ansible.module_utils.basic import AnsibleModule
 
-from ansible_collections.community.nagios_cs.plugins.module_utils.nagios_cs import (
+from ansible_collections.nagios.nagios_xi.plugins.module_utils.nagios_cs import (
     NagiosXIClient,
     NagiosXIAPIError,
     nagios_cs_argument_spec,

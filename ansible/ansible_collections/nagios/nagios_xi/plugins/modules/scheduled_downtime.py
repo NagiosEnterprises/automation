@@ -17,7 +17,7 @@ description:
     host groups, service groups, or all services on given hosts, and
     C(DELETE system/scheduleddowntime/<id>) to remove an existing entry.
   - To find the internal downtime ID for deletion, query
-    M(community.nagios_cs.object_info) with C(resource=downtime).
+    M(nagios.nagios_xi.object_info) with C(resource=downtime).
 author:
   - Chris Story (@nbkhwjm)
 version_added: "1.0.0"
@@ -61,12 +61,12 @@ options:
     description: Internal downtime ID to delete. Required for C(absent).
     type: int
 extends_documentation_fragment:
-  - community.nagios_cs.nagios_cs
+  - nagios.nagios_xi.nagios_cs
 '''
 
 EXAMPLES = r'''
 - name: Schedule a 2 hour maintenance window
-  community.nagios_cs.scheduled_downtime:
+  nagios.nagios_xi.scheduled_downtime:
     url: https://nagios.example.com
     api_key: "{{ nagios_api_key }}"
     comment: Patching window
@@ -78,7 +78,7 @@ EXAMPLES = r'''
     all_services: true
 
 - name: Cancel downtime entry 10
-  community.nagios_cs.scheduled_downtime:
+  nagios.nagios_xi.scheduled_downtime:
     url: https://nagios.example.com
     api_key: "{{ nagios_api_key }}"
     state: absent
@@ -94,7 +94,7 @@ api_response:
 
 from ansible.module_utils.basic import AnsibleModule
 
-from ansible_collections.community.nagios_cs.plugins.module_utils.nagios_cs import (
+from ansible_collections.nagios.nagios_xi.plugins.module_utils.nagios_cs import (
     NagiosXIClient,
     NagiosXIAPIError,
     nagios_cs_argument_spec,

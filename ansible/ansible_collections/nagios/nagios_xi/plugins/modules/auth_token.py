@@ -28,12 +28,12 @@ options:
     type: int
     default: 5
 extends_documentation_fragment:
-  - community.nagios_cs.nagios_cs
+  - nagios.nagios_xi.nagios_cs
 '''
 
 EXAMPLES = r'''
 - name: Create a 15-minute auth token for jdoe
-  community.nagios_cs.auth_token:
+  nagios.nagios_xi.auth_token:
     url: https://nagios.example.com
     api_key: "{{ nagios_api_key }}"
     username: jdoe
@@ -50,7 +50,7 @@ api_response:
 
 from ansible.module_utils.basic import AnsibleModule
 
-from ansible_collections.community.nagios_cs.plugins.module_utils.nagios_cs import (
+from ansible_collections.nagios.nagios_xi.plugins.module_utils.nagios_cs import (
     NagiosXIClient,
     NagiosXIAPIError,
     nagios_cs_argument_spec,

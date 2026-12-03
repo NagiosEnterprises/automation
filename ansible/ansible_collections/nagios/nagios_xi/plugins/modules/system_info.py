@@ -19,12 +19,12 @@ author:
   - Chris Story (@nbkhwjm)
 version_added: "1.0.0"
 extends_documentation_fragment:
-  - community.nagios_cs.nagios_cs
+  - nagios.nagios_xi.nagios_cs
 '''
 
 EXAMPLES = r'''
 - name: Get XI version info
-  community.nagios_cs.system_info:
+  nagios.nagios_xi.system_info:
     url: https://nagios.example.com
     api_key: "{{ nagios_api_key }}"
   register: xi
@@ -39,7 +39,7 @@ info:
 
 from ansible.module_utils.basic import AnsibleModule
 
-from ansible_collections.community.nagios_cs.plugins.module_utils.nagios_cs import (
+from ansible_collections.nagios.nagios_xi.plugins.module_utils.nagios_cs import (
     NagiosXIClient,
     NagiosXIAPIError,
     nagios_cs_argument_spec,

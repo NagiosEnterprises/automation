@@ -18,7 +18,8 @@ CONFIG_DEFAULTS = {
         "port": 5693,
         "ssl_version": "TLSv1_2",
         "certificate": "adhoc",
-        "ssl_ciphers": "",
+        # None = written commented out; an empty value stops NCPA starting
+        "ssl_ciphers": None,
         "logfile": "var/log/ncpa_listener.log",
         "delay_start": 0,
         "admin_gui_access": 1,

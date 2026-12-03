@@ -59,12 +59,12 @@ options:
     type: dict
     default: {}
 extends_documentation_fragment:
-  - community.nagios_cs.nagios_cs
+  - nagios.nagios_xi.nagios_cs
 '''
 
 EXAMPLES = r'''
 - name: Get status of all hosts that are DOWN
-  community.nagios_cs.object_info:
+  nagios.nagios_xi.object_info:
     url: https://nagios.example.com
     api_key: "{{ nagios_api_key }}"
     resource: hoststatus
@@ -73,7 +73,7 @@ EXAMPLES = r'''
   register: down_hosts
 
 - name: List the first 100 service status records for web01
-  community.nagios_cs.object_info:
+  nagios.nagios_xi.object_info:
     url: https://nagios.example.com
     api_key: "{{ nagios_api_key }}"
     resource: servicestatus
@@ -82,7 +82,7 @@ EXAMPLES = r'''
       records: "100:0"
 
 - name: Fetch state history for the last day
-  community.nagios_cs.object_info:
+  nagios.nagios_xi.object_info:
     url: https://nagios.example.com
     api_key: "{{ nagios_api_key }}"
     resource: statehistory
@@ -100,7 +100,7 @@ data:
 
 from ansible.module_utils.basic import AnsibleModule
 
-from ansible_collections.community.nagios_cs.plugins.module_utils.nagios_cs import (
+from ansible_collections.nagios.nagios_xi.plugins.module_utils.nagios_cs import (
     NagiosXIClient,
     NagiosXIAPIError,
     nagios_cs_argument_spec,

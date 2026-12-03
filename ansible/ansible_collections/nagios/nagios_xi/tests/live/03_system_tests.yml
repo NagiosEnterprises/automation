@@ -13,14 +13,14 @@
   vars:
     device_hosts: "{{ groups['nagios_devices'] }}"
   module_defaults:
-    group/community.nagios_cs.nagios_cs:
+    group/nagios.nagios_xi.nagios_cs:
       url: "{{ nagios_url }}"
       api_key: "{{ nagios_api_key }}"
       validate_certs: "{{ nagios_validate_certs }}"
   tasks:
     - name: "SYS-INFO-01: system/info returns product + version"
       block:
-        - community.nagios_cs.system_info:
+        - nagios.nagios_xi.system_info:
           register: r_info
         - ansible.builtin.assert:
             that:
@@ -36,9 +36,9 @@
 
     - name: "SYS-STAT-01: system/status and system/statusdetail"
       block:
-        - community.nagios_cs.system_status:
+        - nagios.nagios_xi.system_status:
           register: r_stat
-        - community.nagios_cs.system_status:
+        - nagios.nagios_xi.system_status:
             detailed: true
           register: r_statd
         - ansible.builtin.assert:
@@ -55,19 +55,19 @@
     # ---------------------------------------------------------- users
     - name: "SYS-USER-01: create user, verify it exists, then verify idempotency"
       block:
-        - community.nagios_cs.user:
+        - nagios.nagios_xi.user:
             username: "{{ sim_user }}"
             name: Simulated Tester
             email: sim-tester@example.com
             password: "SimT3st!{{ 999999 | random }}"
             auth_level: user
           register: r_user
-        - community.nagios_cs.user_info:
+        - nagios.nagios_xi.user_info:
           register: r_users
         - ansible.builtin.assert:
             that:
               - r_users.users | string is search(sim_user)
-        - community.nagios_cs.user:
+        - nagios.nagios_xi.user:
             username: "{{ sim_user }}"
             name: Simulated Tester
             email: sim-tester@example.com
@@ -85,7 +85,7 @@
 
     - name: "SYS-TOKEN-01: mint an auth token for the test user"
       block:
-        - community.nagios_cs.auth_token:
+        - nagios.nagios_xi.auth_token:
             username: "{{ sim_user }}"
             valid_min: 5
           register: r_token
@@ -103,12 +103,12 @@
 
     - name: "SYS-USER-02: delete user and verify it is gone"
       block:
-        - community.nagios_cs.user:
+        - nagios.nagios_xi.user:
             username: "{{ sim_user }}"
             state: absent
           register: r_del
         - ansible.builtin.assert: {that: [r_del.changed]}
-        - community.nagios_cs.user_info:
+        - nagios.nagios_xi.user_info:
           register: r_users_after
         - ansible.builtin.assert:
             that:
@@ -124,12 +124,12 @@
     # --------------------------------------------------------- downtime
     - name: "SYS-DT-01: schedule downtime, verify, delete by id, verify gone"
       block:
-        - community.nagios_cs.scheduled_downtime:
+        - nagios.nagios_xi.scheduled_downtime:
             comment: ansible-test-downtime
             start: "{{ '%s' | strftime | int }}"
             end: "{{ ('%s' | strftime | int) + 3600 }}"
             hosts: ["{{ device_hosts[2] }}"]
-        - community.nagios_cs.object_info:
+        - nagios.nagios_xi.object_info:
             resource: downtime
             query: {host_name: "{{ device_hosts[2] }}"}
           register: r_dt
@@ -150,10 +150,10 @@
                  | default(dt_first.scheduleddowntime_id
                  | default(dt_first.id | default(0)))) }}
         - ansible.builtin.assert: {that: ["dt_id | int > 0"]}
-        - community.nagios_cs.scheduled_downtime:
+        - nagios.nagios_xi.scheduled_downtime:
             state: absent
             downtime_id: "{{ dt_id | int }}"
-        - community.nagios_cs.object_info:
+        - nagios.nagios_xi.object_info:
             resource: downtime
             query: {host_name: "{{ device_hosts[2] }}"}
           register: r_dt_gone
@@ -171,16 +171,16 @@
     # --------------------------------------------- mass immediate check
     - name: "SYS-CHK-01: mass immediate check verified via last_check advancing"
       block:
-        - community.nagios_cs.object_info:
+        - nagios.nagios_xi.object_info:
             resource: hoststatus
             query: {host_name: "{{ device_hosts[3] }}"}
           register: r_before
         - ansible.builtin.set_fact:
             last_check_before: >-
               {{ (r_before.data.hoststatus | default([{}]) | first).last_check | default('') }}
-        - community.nagios_cs.mass_immediate_check:
+        - nagios.nagios_xi.mass_immediate_check:
             hosts: ["{{ device_hosts[3] }}"]
-        - community.nagios_cs.object_info:
+        - nagios.nagios_xi.object_info:
             resource: hoststatus
             query: {host_name: "{{ device_hosts[3] }}"}
           register: r_after
@@ -200,7 +200,7 @@
     # ------------------------------------------------- mass acknowledge
     - name: "SYS-ACK-01: mass acknowledge (hosts are UP, so API-success only)"
       block:
-        - community.nagios_cs.mass_acknowledge:
+        - nagios.nagios_xi.mass_acknowledge:
             comment: ansible-test-ack
             hosts: ["{{ device_hosts[4] }}"]
             services: ["{{ device_hosts[0] }}!{{ sim_service }}"]
@@ -216,15 +216,15 @@
     # Fully verified round trip already ran in OBJ-04 (ADD/DEL_HOST_COMMENT).
     - name: "SYS-CMD-01: corecommand forced host check verified via last_check"
       block:
-        - community.nagios_cs.object_info:
+        - nagios.nagios_xi.object_info:
             resource: hoststatus
             query: {host_name: "{{ device_hosts[5] }}"}
           register: r_b
         - ansible.builtin.set_fact:
             cc_before: "{{ (r_b.data.hoststatus | default([{}]) | first).last_check | default('') }}"
-        - community.nagios_cs.core_command:
+        - nagios.nagios_xi.core_command:
             command: "SCHEDULE_FORCED_HOST_CHECK;{{ device_hosts[5] }};{{ '%s' | strftime }}"
-        - community.nagios_cs.object_info:
+        - nagios.nagios_xi.object_info:
             resource: hoststatus
             query: {host_name: "{{ device_hosts[5] }}"}
           register: r_a

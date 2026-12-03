@@ -31,18 +31,18 @@ options:
     type: str
     required: true
 extends_documentation_fragment:
-  - community.nagios_cs.nagios_cs
+  - nagios.nagios_xi.nagios_cs
 '''
 
 EXAMPLES = r'''
 - name: Globally disable notifications
-  community.nagios_cs.core_command:
+  nagios.nagios_xi.core_command:
     url: https://nagios.example.com
     api_key: "{{ nagios_api_key }}"
     command: DISABLE_NOTIFICATIONS
 
 - name: Force an immediate host check
-  community.nagios_cs.core_command:
+  nagios.nagios_xi.core_command:
     url: https://nagios.example.com
     api_key: "{{ nagios_api_key }}"
     command: "SCHEDULE_FORCED_HOST_CHECK;web01;{{ now(utc=true).timestamp() | int }}"
@@ -57,7 +57,7 @@ api_response:
 
 from ansible.module_utils.basic import AnsibleModule
 
-from ansible_collections.community.nagios_cs.plugins.module_utils.nagios_cs import (
+from ansible_collections.nagios.nagios_xi.plugins.module_utils.nagios_cs import (
     NagiosXIClient,
     NagiosXIAPIError,
     nagios_cs_argument_spec,

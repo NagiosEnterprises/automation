@@ -1,0 +1,68 @@
+---
+# Read a host or service straight from the Core Config Manager with
+# ansible.builtin.uri, deliberately bypassing the collection's own lookup
+# code so the result is independent of the module under test.
+#
+# Include with:
+#   vars: {probe_type: host|service, probe_host: <name>, probe_service: <desc, services only>}
+# Sets:
+#   ccm_probe_error  ''  on success, otherwise a description of the failure
+#   ccm_record       the matching CCM record (dict) or None
+#   ccm_found        bool
+- name: "CCM probe | GET config/{{ probe_type }}"
+  ansible.builtin.uri:
+    url: >-
+      {{ nagios_url | regex_replace('/+$', '') | regex_replace('(?<!/nagiosxi)$', '/nagiosxi') }}/api/v1/config/{{ probe_type }}?{{
+         dict({'apikey': nagios_api_key, 'host_name': probe_host}
+              | combine({'service_description': probe_service} if probe_type == 'service' else {}))
+         | urlencode }}
+    method: GET
+    validate_certs: "{{ nagios_validate_certs }}"
+    return_content: true
+    status_code: [200]
+  register: _ccm_probe
+  failed_when: false
+  no_log: true          # the XI API takes the key in the query string
+
+- name: "CCM probe | Check response"
+  ansible.builtin.set_fact:
+    ccm_probe_error: >-
+      {{ ('HTTP ' ~ (_ccm_probe.status | default(-1)) ~ ': ' ~ (_ccm_probe.msg | default('')) | replace(nagios_api_key, '<API_KEY>'))
+         if (_ccm_probe.status | default(-1)) != 200 else
+         ('API error: ' ~ _ccm_probe.json.error)
+         if (_ccm_probe.json is mapping and _ccm_probe.json.error is defined) else
+         ('Non-JSON response from config/' ~ probe_type)
+         if _ccm_probe.json is not defined else '' }}
+
+- name: "CCM probe | Find matching record"
+  ansible.builtin.set_fact:
+    ccm_record: >-
+      {%- set body = _ccm_probe.json | default([]) -%}
+      {%- set ns = namespace(records=[], rec=none) -%}
+      {%- if body is mapping -%}
+        {%- for v in body.values() if v is sequence and v is not string -%}
+          {%- if ns.records | length == 0 -%}{%- set ns.records = v -%}{%- endif -%}
+        {%- endfor -%}
+      {%- elif body is sequence and body is not string -%}
+        {%- set ns.records = body -%}
+      {%- endif -%}
+      {%- for rec in ns.records if rec is mapping and ns.rec is none -%}
+        {%- set hn = rec.host_name | default('') -%}
+        {%- set hosts = (hn if (hn is sequence and hn is not string) else [hn]) | map('string') | list -%}
+        {%- if probe_host in hosts and (probe_type != 'service' or (rec.service_description | default('')) == probe_service) -%}
+          {%- set ns.rec = rec -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ ns.rec | to_json }}
+  when: ccm_probe_error | length == 0
+
+- name: "CCM probe | Record result"
+  # Templating may hand back the JSON text or an already-parsed dict; accept both.
+  ansible.builtin.set_fact:
+    ccm_record: >-
+      {{ none if ccm_probe_error | length > 0 else
+         (ccm_record if ccm_record is mapping else (ccm_record | from_json)) }}
+    ccm_found: >-
+      {{ ccm_probe_error | length == 0 and
+         (ccm_record | default('null')) is not none and
+         (ccm_record | default('null')) != 'null' }}

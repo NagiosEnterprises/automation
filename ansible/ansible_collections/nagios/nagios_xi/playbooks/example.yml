@@ -9,7 +9,7 @@
   hosts: localhost
   gather_facts: false
   module_defaults:
-    group/community.nagios_cs.nagios_cs:
+    group/nagios.nagios_xi.nagios_cs:
       url: "{{ nagios_url }}"
       api_key: "{{ nagios_api_key }}"
       validate_certs: false
@@ -17,7 +17,7 @@
   tasks:
     # ------------------------------------------------------------- system
     - name: Verify the XI server is up and get its version
-      community.nagios_cs.system_info:
+      nagios.nagios_xi.system_info:
       register: xi_info
 
     - name: Show product info
@@ -25,12 +25,12 @@
         var: xi_info.info
 
     - name: Check daemon status in detail
-      community.nagios_cs.system_status:
+      nagios.nagios_xi.system_status:
         detailed: true
 
     # ------------------------------------------------------------- config
     - name: Notification command
-      community.nagios_cs.command:
+      nagios.nagios_xi.command:
         command_name: notify-ops-by-email
         properties:
           command_line: >-
@@ -38,7 +38,7 @@
             | /bin/mail -s "Nagios alert" ops@example.com
 
     - name: Business-hours time period
-      community.nagios_cs.timeperiod:
+      nagios.nagios_xi.timeperiod:
         timeperiod_name: business-hours
         properties:
           alias: Business Hours
@@ -49,7 +49,7 @@
           friday: "09:00-17:00"
 
     - name: On-call contact
-      community.nagios_cs.contact:
+      nagios.nagios_xi.contact:
         contact_name: ops-jane
         properties:
           alias: Jane Ops
@@ -62,14 +62,14 @@
           service_notification_commands: notify-service-by-email
 
     - name: On-call contact group
-      community.nagios_cs.contactgroup:
+      nagios.nagios_xi.contactgroup:
         contactgroup_name: on-call
         properties:
           alias: On-call rotation
           members: ops-jane
 
     - name: Web servers
-      community.nagios_cs.host:
+      nagios.nagios_xi.host:
         host_name: "{{ item }}"
         properties:
           address: "192.168.1.{{ 50 + idx }}"
@@ -84,14 +84,14 @@
         index_var: idx
 
     - name: Web host group
-      community.nagios_cs.hostgroup:
+      nagios.nagios_xi.hostgroup:
         hostgroup_name: web-servers
         properties:
           alias: Web Servers
           members: web01,web02
 
     - name: HTTP service on each web server
-      community.nagios_cs.service:
+      nagios.nagios_xi.service:
         host_name: "{{ item }}"
         service_description: HTTP
         properties:
@@ -106,7 +106,7 @@
       loop: [web01, web02]
 
     - name: Escalate long-running HTTP problems to on-call
-      community.nagios_cs.serviceescalation:
+      nagios.nagios_xi.serviceescalation:
         host_name: web01
         service_description: HTTP
         properties:
@@ -116,7 +116,7 @@
           contact_groups: on-call
 
     - name: HTTP on web02 depends on web01's HTTP
-      community.nagios_cs.servicedependency:
+      nagios.nagios_xi.servicedependency:
         host_name: web01
         service_description: HTTP
         dependent_host_name: web02
@@ -125,11 +125,11 @@
           notification_failure_criteria: w,u,c
 
     - name: Apply the configuration once, at the end
-      community.nagios_cs.apply_config:
+      nagios.nagios_xi.apply_config:
 
     # ------------------------------------------------------------ objects
     - name: Wait a moment for the engine to reload, then read host status
-      community.nagios_cs.object_info:
+      nagios.nagios_xi.object_info:
         resource: hoststatus
         query:
           host_name: "in:web01,web02"
@@ -139,30 +139,30 @@
       until: web_status is succeeded
 
     - name: Anything currently DOWN?
-      community.nagios_cs.object_info:
+      nagios.nagios_xi.object_info:
         resource: hoststatus
         query:
           current_state: 1
 
     # ---------------------------------------------------- system (actions)
     - name: Schedule a 1 hour downtime for the whole web tier
-      community.nagios_cs.scheduled_downtime:
+      nagios.nagios_xi.scheduled_downtime:
         comment: Example maintenance window
         start: "{{ now(utc=true).timestamp() | int }}"
         end: "{{ (now(utc=true).timestamp() | int) + 3600 }}"
         hostgroups: [web-servers]
 
     - name: Acknowledge any lingering problems
-      community.nagios_cs.mass_acknowledge:
+      nagios.nagios_xi.mass_acknowledge:
         comment: Known issue during rollout
         hosts: [web01, web02]
 
     - name: Force an immediate recheck
-      community.nagios_cs.mass_immediate_check:
+      nagios.nagios_xi.mass_immediate_check:
         hosts: [web01, web02]
 
     - name: Create a read-only XI user for the dashboard TV
-      community.nagios_cs.user:
+      nagios.nagios_xi.user:
         username: dashboard
         name: Dashboard Viewer
         email: dashboard@example.com
@@ -170,11 +170,11 @@
         auth_level: user
 
     - name: Mint a 60 minute auto-login token for it
-      community.nagios_cs.auth_token:
+      nagios.nagios_xi.auth_token:
         username: dashboard
         valid_min: 60
       register: token
 
     - name: Anything the API lacks a module for -> raw core command
-      community.nagios_cs.core_command:
+      nagios.nagios_xi.core_command:
         command: "SCHEDULE_FORCED_HOST_CHECK;web01;{{ now(utc=true).timestamp() | int }}"

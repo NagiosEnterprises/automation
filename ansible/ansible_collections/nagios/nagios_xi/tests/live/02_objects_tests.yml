@@ -14,7 +14,7 @@
     device_hosts: "{{ groups['nagios_devices'] }}"
     service_hosts: "{{ groups['nagios_devices'][:10] }}"
   module_defaults:
-    group/community.nagios_cs.nagios_cs:
+    group/nagios.nagios_xi.nagios_cs:
       url: "{{ nagios_url }}"
       api_key: "{{ nagios_api_key }}"
       validate_certs: "{{ nagios_validate_certs }}"
@@ -22,7 +22,7 @@
     # -------- status + config resources with strong assertions
     - name: "OBJ-01..08: resources verified against known created data"
       block:
-        - community.nagios_cs.object_info:
+        - nagios.nagios_xi.object_info:
             resource: "{{ item.resource }}"
             query: "{{ item.query }}"
           register: r_obj
@@ -49,7 +49,7 @@
 
     - name: "OBJ-02: timeperiod lookup"
       block:
-        - community.nagios_cs.object_info:
+        - nagios.nagios_xi.object_info:
             resource: timeperiod
             query: {name: "{{ sim_timeperiod }}"}
           register: r_tp
@@ -65,7 +65,7 @@
 
     - name: "OBJ-02b: command lookup (endpoint absent on some XI releases)"
       block:
-        - community.nagios_cs.object_info:
+        - nagios.nagios_xi.object_info:
             resource: command
             query: {name: "{{ sim_command }}"}
           register: r_cmd
@@ -78,7 +78,7 @@
 
     - name: "OBJ-03: group member resources"
       block:
-        - community.nagios_cs.object_info:
+        - nagios.nagios_xi.object_info:
             resource: "{{ item }}"
           register: r_members
           loop: [hostgroupmembers, servicegroupmembers, contactgroupmembers]
@@ -99,18 +99,18 @@
     # -------- comment: create one via core_command, then verify it appears
     - name: "OBJ-04: comment lifecycle (also verifies system/corecommand)"
       block:
-        - community.nagios_cs.core_command:
+        - nagios.nagios_xi.core_command:
             command: "ADD_HOST_COMMENT;{{ device_hosts[0] }};1;ansible-tests;simulated test comment"
-        - community.nagios_cs.object_info:
+        - nagios.nagios_xi.object_info:
             resource: comment
             query: {host_name: "{{ device_hosts[0] }}"}
           register: r_comment
           retries: "{{ verify_retries }}"
           delay: "{{ verify_delay }}"
           until: (r_comment.data.recordcount | default(0) | int) >= 1
-        - community.nagios_cs.core_command:
+        - nagios.nagios_xi.core_command:
             command: "DEL_ALL_HOST_COMMENTS;{{ device_hosts[0] }}"
-        - community.nagios_cs.object_info:
+        - nagios.nagios_xi.object_info:
             resource: comment
             query: {host_name: "{{ device_hosts[0] }}"}
           register: r_comment_gone
@@ -128,7 +128,7 @@
     # -------- structural checks for downtime + historical resources
     - name: "OBJ-05: downtime/logentries/history resources respond with valid structure"
       block:
-        - community.nagios_cs.object_info:
+        - nagios.nagios_xi.object_info:
             resource: "{{ item }}"
             query: {records: "10:0"}
           register: r_hist
@@ -150,7 +150,7 @@
 
     - name: "OBJ-05b: notifications + acknowledgements (endpoints absent on some XI releases)"
       block:
-        - community.nagios_cs.object_info:
+        - nagios.nagios_xi.object_info:
             resource: "{{ item }}"
             query: {records: "10:0"}
           register: r_na
@@ -170,29 +170,84 @@
                  | join('; ') | default(ansible_failed_result.msg | default(''), true) }}
 
     # -------- performance data exports (need RRDs, may not exist yet)
-    - name: "OBJ-06: rrdexport / cpexport (conditional on perf data existing)"
+    # Perf data does not exist until (1) the engine has run a check that
+    # returned perfdata and (2) XI's perfdata processor has written the RRD
+    # file. Both are asynchronous, so poll instead of sleeping a fixed time.
+    # "No valid data returned." is XI's structured answer while no RRD exists.
+    - name: "OBJ-06: rrdexport returns perf data once the RRD exists"
+      vars:
+        _rrd_host: "{{ device_hosts[0] }}"
+        _no_data_re: '(?i)no valid data|no data'
+        # rrdexport rows: list of {t, v: [...]}, or a single object when there
+        # is only one row (XML-to-JSON artifact). NaN means "no sample yet".
+        _rows_raw: "{{ r_rrd.data.data.row | default([]) }}"
+        _rows: "{{ [_rows_raw] if _rows_raw is mapping else _rows_raw }}"
+        _values: "{{ _rows | map(attribute='v') | flatten | map('string') | reject('match', '(?i)^nan$') | list }}"
+        # failed_when: false hides module failures, so success = 'data' returned
+        _has_data: "{{ r_rrd.data is defined and _values | length > 0 }}"
+        _no_data: "{{ r_rrd.data is defined or ((r_rrd.msg | default('')) is search(_no_data_re)) }}"
+        _waited: "{{ ((r_rrd.attempts | default(1) | int) - 1) * (rrd_wait_delay | int) }}"
       block:
-        - community.nagios_cs.object_info:
+        - name: Force a check so perf data is produced now
+          nagios.nagios_xi.mass_immediate_check:
+            hosts: ["{{ _rrd_host }}"]
+
+        - name: Poll rrdexport until rows with real values appear
+          nagios.nagios_xi.object_info:
             resource: rrdexport
-            query: {host_name: "{{ device_hosts[0] }}"}
+            query: {host_name: "{{ _rrd_host }}"}
           register: r_rrd
-        - community.nagios_cs.object_info:
+          failed_when: false
+          retries: "{{ rrd_wait_retries }}"
+          delay: "{{ rrd_wait_delay }}"
+          until: _has_data | bool
+
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars:
+            t_id: OBJ-06
+            t_name: "objects/rrdexport GET (after forced check)"
+            t_status: "{{ 'PASS' if _has_data | bool else ('SKIP' if _no_data | bool else 'FAIL') }}"
+            t_note: >-
+              {{ ('perf data appeared after ~' ~ _waited ~ 's') if _has_data | bool else
+                 ('No perf data after ' ~ ((rrd_wait_retries | int) * (rrd_wait_delay | int))
+                  ~ 's; perfdata processing may be slow or disabled on this server '
+                  ~ '(raise rrd_wait_retries). Last response: ' ~ (r_rrd.msg | default('rows without values')))
+                 if _no_data | bool else (r_rrd.msg | default('unknown error')) }}
+      rescue:
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: OBJ-06, t_name: "objects/rrdexport GET (after forced check)", t_status: FAIL,
+                 t_note: "{{ ansible_failed_result.msg | default('') }}"}
+
+    # Capacity planning needs days of history, so a fresh test host can only
+    # verify that the endpoint answers in a structured way.
+    - name: "OBJ-06b: cpexport answers (structure only on fresh hosts)"
+      block:
+        - name: Query cpexport
+          nagios.nagios_xi.object_info:
             resource: cpexport
             query:
               host_name: "{{ device_hosts[0] }}"
               service_description: "{{ sim_service }}"
               track: rta
-              records: "10:0"
           register: r_cp
-        - ansible.builtin.include_tasks: tasks/record.yml
-          vars: {t_id: OBJ-06, t_name: "objects/{rrdexport,cpexport} GET", t_status: PASS}
-      rescue:
-        - ansible.builtin.include_tasks: tasks/record.yml
+          failed_when: false
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
           vars:
-            t_id: OBJ-06
-            t_name: "objects/{rrdexport,cpexport} GET"
-            t_status: FAIL
+            t_id: OBJ-06b
+            t_name: "objects/cpexport GET"
+            t_status: >-
+              {{ 'PASS' if r_cp.data is defined else
+                 ('PARTIAL' if (r_cp.msg | default('')) is search('(?i)no valid data|no data|not enough') else 'FAIL') }}
             t_note: >-
-              {{ ansible_failed_result.msg | default('') }} (Context: fresh
-              hosts have no perf data yet; a structured no-data error would be
-              expected here. An HTTP 5xx response instead is an API defect.)
+              {{ '' if r_cp.data is defined else
+                 ('Structured no-data answer; capacity planning needs more history than a test run has. '
+                  ~ r_cp.msg if (r_cp.msg | default('')) is search('(?i)no valid data|no data|not enough')
+                  else r_cp.msg | default('unknown error')) }}
+      rescue:
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: OBJ-06b, t_name: "objects/cpexport GET", t_status: FAIL,
+                 t_note: "{{ ansible_failed_result.msg | default('') }}"}

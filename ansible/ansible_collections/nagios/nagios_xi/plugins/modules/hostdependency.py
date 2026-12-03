@@ -17,7 +17,7 @@ description:
     REST API (C(config/hostdependency) endpoints of the Core Config Manager).
   - Newly created or modified objects are not active in the monitoring
     engine until the configuration is applied; set I(applyconfig=true)
-    or run M(community.nagios_cs.apply_config) once after a batch of changes.
+    or run M(nagios.nagios_xi.apply_config) once after a batch of changes.
   - Nagios does not enforce uniqueness for this object type, so
     idempotency is best-effort and based on the identifying options
     listed below.
@@ -58,12 +58,12 @@ options:
     type: dict
     default: {}
 extends_documentation_fragment:
-  - community.nagios_cs.nagios_cs
+  - nagios.nagios_xi.nagios_cs
 '''
 
 EXAMPLES = r'''
 - name: Ensure hostdependency exists
-  community.nagios_cs.hostdependency:
+  nagios.nagios_xi.hostdependency:
     url: https://nagios.example.com
     api_key: "{{ nagios_api_key }}"
     host_name: my-host-name
@@ -72,7 +72,7 @@ EXAMPLES = r'''
       notification_failure_criteria: "d,u"
       execution_failure_criteria: "d,u"
 - name: Remove hostdependency
-  community.nagios_cs.hostdependency:
+  nagios.nagios_xi.hostdependency:
     url: https://nagios.example.com
     api_key: "{{ nagios_api_key }}"
     host_name: my-host-name
@@ -96,7 +96,7 @@ api_response:
   returned: on create, update, or delete
 '''
 
-from ansible_collections.community.nagios_cs.plugins.module_utils.config_object import (
+from ansible_collections.nagios.nagios_xi.plugins.module_utils.config_object import (
     run_config_module,
 )
 

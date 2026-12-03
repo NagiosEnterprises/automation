@@ -1,0 +1,600 @@
+---
+# Copyright (c) 2026, Chris Story <chris.story@effility.org>
+# GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Focused lifecycle test for nagios.nagios_xi.host and nagios.nagios_xi.service
+# (and, through them, module_utils/config_object.py, which backs all 12
+# config modules).
+#
+# Every module result is checked against two sources the module does not
+# control:
+#   CCM    - GET config/<type> issued with ansible.builtin.uri (tasks/ccm_probe.yml)
+#   engine - objects/<type> via object_info, after an explicit apply_config.
+#            Queries filter on is_active=1: the engine database keeps deleted
+#            objects as inactive rows, which would otherwise break re-runs.
+#
+# Side effects on the XI server: creates and deletes one host and one service
+# (hs_host / hs_service below) and runs applyconfig 3 times, which restarts
+# the monitoring engine each time. Non-production servers only.
+#
+# Usage (standalone; does not need run_all.yml or the 100-device inventory):
+#   ansible-playbook host_service_lifecycle.yml \
+#     -e nagios_url=https://<XI_HOST> -e nagios_api_key=<API_KEY>
+#   (or export NAGIOS_URL / NAGIOS_API_KEY, see vars.yml)
+
+- name: Host and service lifecycle - nagios.nagios_xi
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - vars.yml
+  vars:
+    hs_host: ansible-hs-test-host
+    hs_service: ansible-hs-test-svc
+    hs_address: 127.0.0.1                         # answers ping on the XI server
+    hs_host_check_command: check-host-alive
+    hs_service_check_command: "check_ping!3000,80%!5000,100%"
+    hs_contacts: nagiosadmin
+    # Evaluated lazily inside each rescue; retries/until failures carry no msg.
+    hs_fail_note: >-
+      {{ ansible_failed_result.msg | default('until condition not met, last data='
+         ~ (ansible_failed_result.data | default('n/a') | to_json)) }}
+    hs_bad_api_key: invalid-key-for-negative-tests
+    hs_host_props:
+      address: "{{ hs_address }}"
+      check_command: "{{ hs_host_check_command }}"
+      max_check_attempts: "3"
+      check_period: 24x7
+      contacts: "{{ hs_contacts }}"
+      notification_interval: "5"
+      notification_period: 24x7
+    hs_service_props:
+      check_command: "{{ hs_service_check_command }}"
+      max_check_attempts: "3"
+      check_interval: "5"
+      retry_interval: "1"
+      check_period: 24x7
+      contacts: "{{ hs_contacts }}"
+      notification_interval: "5"
+      notification_period: 24x7
+  module_defaults:
+    group/nagios.nagios_xi.nagios_cs:
+      url: "{{ nagios_url }}"
+      api_key: "{{ nagios_api_key }}"
+      validate_certs: "{{ nagios_validate_certs }}"
+
+  pre_tasks:
+    - name: Refuse to run with placeholder connection settings
+      ansible.builtin.assert:
+        that:
+          - nagios_api_key != 'CHANGE_ME'
+          - "'example.com' not in nagios_url"
+        fail_msg: Set nagios_url and nagios_api_key (see vars.yml).
+        quiet: true
+
+    - name: Preflight - API reachable with the supplied key
+      nagios.nagios_xi.system_status:
+
+    # Cleanup uses the modules under test, so confirm the result independently.
+    - name: Preflight - remove leftovers from an earlier run
+      block:
+        - name: Remove leftover service
+          nagios.nagios_xi.service:
+            host_name: "{{ hs_host }}"
+            service_description: "{{ hs_service }}"
+            state: absent
+          register: _pre_svc
+        - name: Remove leftover host
+          nagios.nagios_xi.host:
+            host_name: "{{ hs_host }}"
+            state: absent
+          register: _pre_host
+        - name: Apply removals
+          nagios.nagios_xi.apply_config:
+          when: _pre_svc is changed or _pre_host is changed
+
+    - name: Preflight - probe CCM for host
+      ansible.builtin.include_tasks: tasks/ccm_probe.yml
+      vars: {probe_type: host, probe_host: "{{ hs_host }}"}
+
+    - name: Preflight - CCM probe works and the host is absent
+      ansible.builtin.assert:
+        that:
+          - ccm_probe_error | length == 0
+          - not (ccm_found | bool)
+        fail_msg: >-
+          Cannot start from a clean state. probe_error='{{ ccm_probe_error }}'
+          found={{ ccm_found }}. If the probe failed, GET config/host may not be
+          supported by this XI version; if the host is still present, remove
+          {{ hs_host }} in CCM and re-run.
+        quiet: true
+
+  tasks:
+    # ================================================================ errors
+    - name: "HS-ERR-01: present with an invalid API key fails"
+      block:
+        - name: Create host with bad key
+          nagios.nagios_xi.host:
+            api_key: "{{ hs_bad_api_key }}"
+            host_name: "{{ hs_host }}"
+            properties: "{{ hs_host_props }}"
+          register: r
+          ignore_errors: true
+        - name: Verify
+          ansible.builtin.assert:
+            that: r is failed
+            fail_msg: "Module reported success with an invalid key: changed={{ r.changed | default('?') }}"
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-ERR-01, t_name: "invalid api_key fails (state=present)", t_status: PASS}
+      rescue:
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-ERR-01, t_name: "invalid api_key fails (state=present)", t_status: FAIL,
+                 t_note: "{{ hs_fail_note }}"}
+
+    - name: "HS-ERR-02: absent with an invalid API key fails"
+      block:
+        - name: Remove host with bad key
+          nagios.nagios_xi.host:
+            api_key: "{{ hs_bad_api_key }}"
+            host_name: "{{ hs_host }}"
+            state: absent
+          register: r
+          ignore_errors: true
+        - name: Verify
+          ansible.builtin.assert:
+            that: r is failed
+            fail_msg: >-
+              Module reported success with an invalid key (changed={{ r.changed | default('?') }}).
+              _find_existing() swallows API errors, so state=absent silently does nothing.
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-ERR-02, t_name: "invalid api_key fails (state=absent)", t_status: PASS}
+      rescue:
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-ERR-02, t_name: "invalid api_key fails (state=absent)", t_status: FAIL,
+                 t_note: "{{ hs_fail_note }}"}
+
+    # ================================================================ host create
+    - name: "HS-HOST-01: check-mode create reports changed, creates nothing"
+      block:
+        - name: Create host (check mode)
+          nagios.nagios_xi.host:
+            host_name: "{{ hs_host }}"
+            properties: "{{ hs_host_props }}"
+          check_mode: true
+          register: r
+        - name: Probe CCM
+          ansible.builtin.include_tasks: tasks/ccm_probe.yml
+          vars: {probe_type: host, probe_host: "{{ hs_host }}"}
+        - name: Verify
+          ansible.builtin.assert:
+            that:
+              - r is changed
+              - ccm_probe_error | length == 0
+              - not (ccm_found | bool)
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-HOST-01, t_name: "host create (check mode)", t_status: PASS}
+      rescue:
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-HOST-01, t_name: "host create (check mode)", t_status: FAIL,
+                 t_note: "{{ hs_fail_note }}"}
+
+    - name: "HS-HOST-02: create host, CCM has it"
+      block:
+        - name: Create host
+          nagios.nagios_xi.host:
+            host_name: "{{ hs_host }}"
+            properties: "{{ hs_host_props }}"
+          register: r
+        - name: Probe CCM
+          ansible.builtin.include_tasks: tasks/ccm_probe.yml
+          vars: {probe_type: host, probe_host: "{{ hs_host }}"}
+        - name: Verify
+          ansible.builtin.assert:
+            that:
+              - r is changed
+              - ccm_found | bool
+              - ccm_record.address | default('') == hs_address
+            fail_msg: "changed={{ r.changed }} found={{ ccm_found }} probe_error='{{ ccm_probe_error }}'"
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-HOST-02, t_name: "host create", t_status: PASS}
+      rescue:
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-HOST-02, t_name: "host create", t_status: FAIL,
+                 t_note: "{{ hs_fail_note }}"}
+
+    - name: "HS-HOST-03: create host again is idempotent"
+      block:
+        - name: Create host again
+          nagios.nagios_xi.host:
+            host_name: "{{ hs_host }}"
+            properties: "{{ hs_host_props }}"
+          register: r
+        - name: Verify
+          ansible.builtin.assert:
+            that: r is not changed
+            fail_msg: "Second run reported changed=true (api_response={{ r.api_response | default('n/a') }})"
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-HOST-03, t_name: "host create idempotent", t_status: PASS}
+      rescue:
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-HOST-03, t_name: "host create idempotent", t_status: FAIL,
+                 t_note: "{{ hs_fail_note }}"}
+
+    # ================================================================ service create
+    - name: "HS-SVC-01: check-mode create reports changed, creates nothing"
+      block:
+        - name: Create service (check mode)
+          nagios.nagios_xi.service:
+            host_name: "{{ hs_host }}"
+            service_description: "{{ hs_service }}"
+            properties: "{{ hs_service_props }}"
+          check_mode: true
+          register: r
+        - name: Probe CCM
+          ansible.builtin.include_tasks: tasks/ccm_probe.yml
+          vars: {probe_type: service, probe_host: "{{ hs_host }}", probe_service: "{{ hs_service }}"}
+        - name: Verify
+          ansible.builtin.assert:
+            that:
+              - r is changed
+              - ccm_probe_error | length == 0
+              - not (ccm_found | bool)
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-SVC-01, t_name: "service create (check mode)", t_status: PASS}
+      rescue:
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-SVC-01, t_name: "service create (check mode)", t_status: FAIL,
+                 t_note: "{{ hs_fail_note }}"}
+
+    - name: "HS-SVC-02: create service, CCM has it"
+      block:
+        - name: Create service
+          nagios.nagios_xi.service:
+            host_name: "{{ hs_host }}"
+            service_description: "{{ hs_service }}"
+            properties: "{{ hs_service_props }}"
+          register: r
+        - name: Probe CCM
+          ansible.builtin.include_tasks: tasks/ccm_probe.yml
+          vars: {probe_type: service, probe_host: "{{ hs_host }}", probe_service: "{{ hs_service }}"}
+        - name: Verify
+          ansible.builtin.assert:
+            that:
+              - r is changed
+              - ccm_found | bool
+            fail_msg: "changed={{ r.changed }} found={{ ccm_found }} probe_error='{{ ccm_probe_error }}'"
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-SVC-02, t_name: "service create", t_status: PASS}
+      rescue:
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-SVC-02, t_name: "service create", t_status: FAIL,
+                 t_note: "{{ hs_fail_note }}"}
+
+    - name: "HS-SVC-03: create service again is idempotent"
+      block:
+        - name: Create service again
+          nagios.nagios_xi.service:
+            host_name: "{{ hs_host }}"
+            service_description: "{{ hs_service }}"
+            properties: "{{ hs_service_props }}"
+          register: r
+        - name: Verify
+          ansible.builtin.assert:
+            that: r is not changed
+            fail_msg: "Second run reported changed=true (api_response={{ r.api_response | default('n/a') }})"
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-SVC-03, t_name: "service create idempotent", t_status: PASS}
+      rescue:
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-SVC-03, t_name: "service create idempotent", t_status: FAIL,
+                 t_note: "{{ hs_fail_note }}"}
+
+    # ================================================================ engine
+    - name: "HS-ENG-01: after applyconfig the engine runs the host and service"
+      block:
+        - name: Apply configuration
+          nagios.nagios_xi.apply_config:
+        - name: Engine has the host
+          nagios.nagios_xi.object_info:
+            resource: host
+            query: {host_name: "{{ hs_host }}", is_active: 1}
+          register: r_eng_host
+          retries: "{{ verify_retries }}"
+          delay: "{{ verify_delay }}"
+          until: (r_eng_host.data.recordcount | default(0) | int) == 1
+        - name: Engine has the service
+          nagios.nagios_xi.object_info:
+            resource: service
+            query: {host_name: "{{ hs_host }}", is_active: 1}
+          register: r_eng_svc
+          retries: "{{ verify_retries }}"
+          delay: "{{ verify_delay }}"
+          until: (r_eng_svc.data.recordcount | default(0) | int) >= 1
+        - name: Verify service description
+          vars:
+            _svcs: "{{ r_eng_svc.data.service | default([]) }}"
+            _list: "{{ [_svcs] if _svcs is mapping else _svcs }}"
+          ansible.builtin.assert:
+            that: hs_service in (_list | map(attribute='service_description') | list)
+            fail_msg: "objects/service returned {{ _list | map(attribute='service_description') | list }}"
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-ENG-01, t_name: "engine loads created host + service", t_status: PASS}
+      rescue:
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-ENG-01, t_name: "engine loads created host + service", t_status: FAIL,
+                 t_note: "{{ hs_fail_note }}"}
+
+    # ================================================================ modify
+    - name: "HS-HOST-04: check-mode modify reports changed, CCM untouched"
+      block:
+        - name: Modify host (check mode)
+          nagios.nagios_xi.host:
+            host_name: "{{ hs_host }}"
+            properties: {max_check_attempts: "5"}
+          check_mode: true
+          register: r
+        - name: Probe CCM
+          ansible.builtin.include_tasks: tasks/ccm_probe.yml
+          vars: {probe_type: host, probe_host: "{{ hs_host }}"}
+        - name: Verify
+          ansible.builtin.assert:
+            that:
+              - r is changed
+              - ccm_record.max_check_attempts | default('') | string == '3'
+            fail_msg: "changed={{ r.changed }} ccm max_check_attempts={{ ccm_record.max_check_attempts | default('n/a') }}"
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-HOST-04, t_name: "host modify (check mode)", t_status: PASS}
+      rescue:
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-HOST-04, t_name: "host modify (check mode)", t_status: FAIL,
+                 t_note: "{{ hs_fail_note }}"}
+
+    - name: "HS-HOST-05: modify host, CCM updated, re-run idempotent"
+      block:
+        - name: Modify host
+          nagios.nagios_xi.host:
+            host_name: "{{ hs_host }}"
+            properties: {max_check_attempts: "5"}
+          register: r
+        - name: Modify host again
+          nagios.nagios_xi.host:
+            host_name: "{{ hs_host }}"
+            properties: {max_check_attempts: "5"}
+          register: r2
+        - name: Probe CCM
+          ansible.builtin.include_tasks: tasks/ccm_probe.yml
+          vars: {probe_type: host, probe_host: "{{ hs_host }}"}
+        - name: Verify
+          ansible.builtin.assert:
+            that:
+              - r is changed
+              - r2 is not changed
+              - ccm_record.max_check_attempts | default('') | string == '5'
+              - ccm_record.address | default('') == hs_address
+            fail_msg: >-
+              changed={{ r.changed }} rerun_changed={{ r2.changed }}
+              ccm max_check_attempts={{ ccm_record.max_check_attempts | default('n/a') }}
+              address={{ ccm_record.address | default('n/a') }}
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-HOST-05, t_name: "host modify + idempotent", t_status: PASS}
+      rescue:
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-HOST-05, t_name: "host modify + idempotent", t_status: FAIL,
+                 t_note: "{{ hs_fail_note }}"}
+
+    - name: "HS-SVC-04: modify service, CCM updated, re-run idempotent"
+      block:
+        - name: Modify service (check mode)
+          nagios.nagios_xi.service:
+            host_name: "{{ hs_host }}"
+            service_description: "{{ hs_service }}"
+            properties: {check_interval: "10"}
+          check_mode: true
+          register: r_cm
+        - name: Modify service
+          nagios.nagios_xi.service:
+            host_name: "{{ hs_host }}"
+            service_description: "{{ hs_service }}"
+            properties: {check_interval: "10"}
+          register: r
+        - name: Modify service again
+          nagios.nagios_xi.service:
+            host_name: "{{ hs_host }}"
+            service_description: "{{ hs_service }}"
+            properties: {check_interval: "10"}
+          register: r2
+        - name: Probe CCM
+          ansible.builtin.include_tasks: tasks/ccm_probe.yml
+          vars: {probe_type: service, probe_host: "{{ hs_host }}", probe_service: "{{ hs_service }}"}
+        - name: Verify
+          ansible.builtin.assert:
+            that:
+              - r_cm is changed
+              - r is changed
+              - r2 is not changed
+              - ccm_record.check_interval | default('') | string == '10'
+            fail_msg: >-
+              check_mode_changed={{ r_cm.changed }} changed={{ r.changed }}
+              rerun_changed={{ r2.changed }} ccm check_interval={{ ccm_record.check_interval | default('n/a') }}
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-SVC-04, t_name: "service modify + idempotent", t_status: PASS}
+      rescue:
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-SVC-04, t_name: "service modify + idempotent", t_status: FAIL,
+                 t_note: "{{ hs_fail_note }}"}
+
+    - name: "HS-ENG-02: after applyconfig the engine reflects the modifications"
+      block:
+        - name: Apply configuration
+          nagios.nagios_xi.apply_config:
+        - name: Engine host has max_check_attempts=5
+          nagios.nagios_xi.object_info:
+            resource: host
+            query: {host_name: "{{ hs_host }}", is_active: 1}
+          register: r_eng_host
+          retries: "{{ verify_retries }}"
+          delay: "{{ verify_delay }}"
+          vars:
+            _h: "{{ r_eng_host.data.host | default({}) }}"
+          until: >-
+            (([_h] if _h is mapping else _h) | first | default({})).max_check_attempts
+            | default('') | string == '5'
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-ENG-02, t_name: "engine reflects host modification", t_status: PASS}
+      rescue:
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-ENG-02, t_name: "engine reflects host modification", t_status: FAIL,
+                 t_note: "{{ hs_fail_note }}"}
+
+    # ================================================================ delete
+    - name: "HS-SVC-05: delete service (check mode first), then idempotent re-run"
+      block:
+        - name: Delete service (check mode)
+          nagios.nagios_xi.service:
+            host_name: "{{ hs_host }}"
+            service_description: "{{ hs_service }}"
+            state: absent
+          check_mode: true
+          register: r_cm
+        - name: Probe CCM after check mode
+          ansible.builtin.include_tasks: tasks/ccm_probe.yml
+          vars: {probe_type: service, probe_host: "{{ hs_host }}", probe_service: "{{ hs_service }}"}
+        - name: Remember check-mode state
+          ansible.builtin.set_fact:
+            _svc_after_cm: "{{ ccm_found | bool }}"
+        - name: Delete service
+          nagios.nagios_xi.service:
+            host_name: "{{ hs_host }}"
+            service_description: "{{ hs_service }}"
+            state: absent
+          register: r
+        - name: Delete service again
+          nagios.nagios_xi.service:
+            host_name: "{{ hs_host }}"
+            service_description: "{{ hs_service }}"
+            state: absent
+          register: r2
+        - name: Probe CCM after delete
+          ansible.builtin.include_tasks: tasks/ccm_probe.yml
+          vars: {probe_type: service, probe_host: "{{ hs_host }}", probe_service: "{{ hs_service }}"}
+        - name: Verify
+          ansible.builtin.assert:
+            that:
+              - r_cm is changed
+              - _svc_after_cm | bool
+              - r is changed
+              - r2 is not changed
+              - ccm_probe_error | length == 0
+              - not (ccm_found | bool)
+            fail_msg: >-
+              check_mode_changed={{ r_cm.changed }} present_after_check_mode={{ _svc_after_cm }}
+              changed={{ r.changed }} rerun_changed={{ r2.changed }} still_in_ccm={{ ccm_found }}
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-SVC-05, t_name: "service delete + idempotent", t_status: PASS}
+      rescue:
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-SVC-05, t_name: "service delete + idempotent", t_status: FAIL,
+                 t_note: "{{ hs_fail_note }}"}
+
+    - name: "HS-HOST-06: delete host (check mode first), then idempotent re-run"
+      block:
+        - name: Delete host (check mode)
+          nagios.nagios_xi.host:
+            host_name: "{{ hs_host }}"
+            state: absent
+          check_mode: true
+          register: r_cm
+        - name: Delete host
+          nagios.nagios_xi.host:
+            host_name: "{{ hs_host }}"
+            state: absent
+          register: r
+        - name: Delete host again
+          nagios.nagios_xi.host:
+            host_name: "{{ hs_host }}"
+            state: absent
+          register: r2
+        - name: Probe CCM
+          ansible.builtin.include_tasks: tasks/ccm_probe.yml
+          vars: {probe_type: host, probe_host: "{{ hs_host }}"}
+        - name: Verify
+          ansible.builtin.assert:
+            that:
+              - r_cm is changed
+              - r is changed
+              - r2 is not changed
+              - ccm_probe_error | length == 0
+              - not (ccm_found | bool)
+            fail_msg: >-
+              check_mode_changed={{ r_cm.changed }} changed={{ r.changed }}
+              rerun_changed={{ r2.changed }} still_in_ccm={{ ccm_found }}
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-HOST-06, t_name: "host delete + idempotent", t_status: PASS}
+      rescue:
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-HOST-06, t_name: "host delete + idempotent", t_status: FAIL,
+                 t_note: "{{ hs_fail_note }}"}
+
+    - name: "HS-ENG-03: after applyconfig the engine no longer has the host"
+      block:
+        - name: Apply configuration
+          nagios.nagios_xi.apply_config:
+        - name: Engine host count is zero
+          nagios.nagios_xi.object_info:
+            resource: host
+            query: {host_name: "{{ hs_host }}", is_active: 1}
+          register: r_eng_host
+          retries: "{{ verify_retries }}"
+          delay: "{{ verify_delay }}"
+          until: (r_eng_host.data.recordcount | default(-1) | int) == 0
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-ENG-03, t_name: "engine drops deleted host", t_status: PASS}
+      rescue:
+        - name: Record
+          ansible.builtin.include_tasks: tasks/record.yml
+          vars: {t_id: HS-ENG-03, t_name: "engine drops deleted host", t_status: FAIL,
+                 t_note: "{{ hs_fail_note }}"}
+
+  post_tasks:
+    - name: Report
+      ansible.builtin.debug:
+        msg: "{{ test_results | map('dict2items') | map('map', attribute='value') | map('join', '  ') | list }}"
+
+    - name: Fail the run if any test did not pass
+      vars:
+        _bad: "{{ test_results | rejectattr('status', 'equalto', 'PASS') | list }}"
+      ansible.builtin.fail:
+        msg: "{{ _bad | length }} of {{ test_results | length }} test(s) did not pass: {{ _bad | map(attribute='id') | join(', ') }}"
+      when: _bad | length > 0

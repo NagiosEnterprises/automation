@@ -1,6 +1,6 @@
 # Nagios XI collection - standalone test suite
 
-Verification-driven tests for the `community.nagios_cs` collection, packaged
+Verification-driven tests for the `nagios.nagios_xi` collection, packaged
 separately so the collection itself stays a clean, installable artifact.
 
 ## Contents
@@ -18,11 +18,11 @@ separately so the collection itself stays a clean, installable artifact.
 
 ## Prerequisites
 
-1. ansible-core >= 2.14 on the control node.
+1. ansible-core >= 2.16 on the control node (2.14/2.15 break HTTPS on Python 3.12+).
 2. The collection installed:
 
    ```bash
-   ansible-galaxy collection install ../../community-nagios_cs-1.1.0.tar.gz (build from repo root with: ansible-galaxy collection build)
+   ansible-galaxy collection install ../../nagios-nagios_xi-*.tar.gz (build from repo root with: ansible-galaxy collection build)
    # or, with the artifact next to this file:
    ansible-galaxy collection install -r requirements.yml
    ```
@@ -48,6 +48,24 @@ Individual phases can be run alone, but 02/03 assume the objects created by
 supported entry point; it leaves the server clean and exits non-zero if any
 test failed. Results land in `nagios_cs_test_report.md` next to the
 playbooks.
+
+
+## Focused host/service lifecycle test
+
+`host_service_lifecycle.yml` is a standalone, fast test of `host` and
+`service` (and so of `module_utils/config_object.py`, shared by all 12 config
+modules). It needs no inventory and creates one host and one service:
+
+```bash
+ansible-playbook host_service_lifecycle.yml \
+  -e nagios_url=https://<XI_HOST> -e nagios_api_key=<API_KEY>
+```
+
+Each module result is cross-checked against the CCM via a direct
+`ansible.builtin.uri` GET (`tasks/ccm_probe.yml`, independent of the
+collection's code) and against the engine via `objects/` after
+`apply_config`. It covers invalid-key failures, check mode, create, modify,
+delete, and idempotency of each. It runs applyconfig three times.
 
 ## Why 127.0.1.x?
 
