@@ -15,7 +15,7 @@ short_description: Manage the configuration for the Nagios Cross-Platform Agent 
 description:
   - Manages the configuration for NCPA
 
-author: "Michael Bellerue (@HunnyPuns)"
+author: "Michael Bellerue (@MikeBellerue-Nagios)"
 attributes:
     check_mode:
         support: none
@@ -178,36 +178,36 @@ def main():
 
     module = AnsibleModule(
         argument_spec=dict(
-            admin_gui_access=dict(type=bool, default=1),
-            admin_password=dict(type=str, default="# admin_password ="),
-            admin_only_auth=dict(type=bool, default=0),
-            allowed_hosts=dict(type=str, default="# allowed_hosts ="),
-            allowed_sources=dict(type=str, default="# allowed_sources ="),
-            backup_community_string=dict(type=str, default="# backup_community_string ="),
-            certificate=dict(type=str, default="# certificate ="),
-            check_logging=dict(type=bool, default=1),
-            check_logging_time=dict(type=int, default=30),
-            community_string=dict(type=str, default="mytoken"),
-            connection_timeout=dict(type=int, default=10),
-            default_units=dict(type=str, default="Gi"),
-            delay_start=dict(type=int, default=0),
-            disable_gui=dict(type=bool, default=0),
-            exclude_fs_types=dict(type=str, default="aufs, autofs, binfmt_misc, cifs, cgroup, configfs, debugfs, devpts, devtmpfs, encryptfs efivarfs, fuse, fusectl, hugetlbfs, mqueue, nfs, overlayfs, proc, pstore, rpc_pipefs, securityfs, selinuxfs, smb, sysfs, tmpfs, tracefs"),
-            gid=dict(type=str, default="nagios"),
-            handlers=dict(type=str, default="none", choices=['none','nrdp']),
-            ip=dict(type=str, default="0.0.0.0"),
-            loglevel=dict(type=str, default="info", choices=['debug', 'info', 'warning', 'error']),
-            logfile=dict(type=str, default="var/log/ncpa_listener.log"),
-            logmaxmb=dict(type=int, default=5),
-            logbackups=dict(type=int, default=5),
-            max_connections=dict(type=int, default=200),
-            parent=dict(type=str, default="# parent=http://<address>/nrdp"),
-            port=dict(type=int, default=5693),
-            sleep=dict(type=int, default=300),
-            ssl_ciphers=dict(type=str, default="# ssl_ciphers ="),
-            ssl_version=dict(type=str, default="TLSv1_2"),
-            token=dict(type=str, default="# token ="),
-            uid=dict(type=str, default="nagios")
+            admin_gui_access=dict(type=bool),
+            admin_password=dict(type=str),
+            admin_only_auth=dict(type=bool),
+            allowed_hosts=dict(type=str),
+            allowed_sources=dict(type=str),
+            backup_community_string=dict(type=str),
+            certificate=dict(type=str),
+            check_logging=dict(type=bool),
+            check_logging_time=dict(type=int),
+            community_string=dict(type=str),
+            connection_timeout=dict(type=int),
+            default_units=dict(type=str),
+            delay_start=dict(type=int),
+            disable_gui=dict(type=bool),
+            exclude_fs_types=dict(type=str),
+            gid=dict(type=str),
+            handlers=dict(type=str),
+            ip=dict(type=str),
+            loglevel=dict(type=str),
+            logfile=dict(type=str),
+            logmaxmb=dict(type=int),
+            logbackups=dict(type=int),
+            max_connections=dict(type=int),
+            parent=dict(type=str),
+            port=dict(type=int),
+            sleep=dict(type=int),
+            ssl_ciphers=dict(type=str),
+            ssl_version=dict(type=str),
+            token=dict(type=str),
+            uid=dict(type=str)
         ),
         supports_check_mode=False
     )
