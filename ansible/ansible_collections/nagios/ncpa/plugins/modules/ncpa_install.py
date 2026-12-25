@@ -39,8 +39,8 @@ options:
   package_source:
     description:
       - Whether to install directly or configure repository.
-    choices: [direct, repository]
-    default: direct
+    choices: [package, repository]
+    default: package
     type: str
 
   version:
