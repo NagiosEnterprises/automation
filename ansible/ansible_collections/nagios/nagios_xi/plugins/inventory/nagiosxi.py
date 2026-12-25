@@ -43,7 +43,7 @@ import sys
 import os
 
 from ansible import constants as C
-from ansible.errors import AnsibleParserError, AnsibleParserError
+from ansible.errors import AnsibleParserError
 from ansible.module_utils.common.text.converters import to_native, to_text
 from ansible.plugins.inventory import BaseInventoryPlugin, Constructable, Cacheable
 
@@ -113,7 +113,7 @@ class InventoryModule(BaseInventoryPlugin, Constructable, Cacheable):
 
 
         except Exception as e:
-            raise AnsibleParseError(
+            raise AnsibleParserError(
                     'All correct options required: {}'.format(e))
 
         self._populate()
